@@ -43,16 +43,17 @@ A *didascalie* (*di-da-ska-LEE*) is the French word for a stage direction, one o
 
 ## What it does
 
-- **Segmentation masks**, painted with pen, line and lasso tools, one mask per label. Instance segmentation is supported.
+- **Segmentation masks**, painted with pen, line and lasso tools, one mask per label. Instance segmentation is supported, plus one-click clean-ups (fill holes, remove islands, invert) on a frame or a whole sequence.
 - **Vector shapes** on the same image, with one undo history for both. A mask can be traced into an editable outline or centreline, and a shape painted back into the mask.
-- **Classification and text notes** per frame, with several tasks per project and batch classification from the gallery.
+- **Classification, regression and text notes** per frame, with several tasks per project and batch classification from the gallery.
 - **Assisted labelling**, from instant operators to a model trained on your own scribbles (see below).
 - **Very large images.** Gigapixel microscopy is annotated at full resolution, from a resolution pyramid and tiles loaded on demand.
 - **Microscopy and 16-bit images.** CZI, LIF, ND2, OME-TIFF and other microscopy formats are imported at their own bit depth, with their channels; 16-bit and multi-channel images keep their values, shown through a window per channel.
 - **Sequences.** Group images into videos, volumes or patient visits (video files are imported directly, with `ffmpeg` installed), copy labels from one frame to the others, and play a sequence back with its labels in the inspector.
 - **Frame registration.** Place corresponding keypoints on two frames and check the estimated homography side by side, as an overlay or as a checkerboard.
-- **A gallery to track progress**, with filters by name, review status and keypoints.
+- **A gallery to track progress**, with filters by name, review status, keypoints and answers, and multi-field sorting.
 - **Several annotators in one project.** Each has an account and annotates the same images independently; roles separate administrators from editors, and an inter-grader page reports Dice, IoU and kappa between graders, with pictures of where they differ.
+- **Import and export.** Annotations export as mask images, COCO or YOLO — every frame or reviewed ones only — and COCO/YOLO annotations import back into a project.
 - **One file per project.** A `.dida` file is a SQLite database holding the images (embedded or referenced), annotations, labels and trained model.
 
 <table>
@@ -101,7 +102,7 @@ Details are in the [documentation](https://didascalie.readthedocs.io/en/latest/e
 
 ## Try it
 
-[`examples/`](examples/) contains a small sample project, `nuclei_histology.dida`, and a script that builds eight more from public datasets: fundus photographs (including a set traced by two graders, to try the inter-grader page), dermoscopy, laparoscopy and ultrasound videos, brain MRI and liver CT volumes, and a registration set. Their sources and licences are listed in the [examples README](examples/README.md).
+[`examples/`](examples/) contains a small sample project, `nuclei_histology.dida`, and a script that builds nine more from public datasets: fundus photographs (including a set traced by two graders, to try the inter-grader page), dermoscopy, laparoscopy and ultrasound videos, brain MRI and liver CT volumes, galaxy cutouts with regression values, and a registration set. Their sources and licences are listed in the [examples README](examples/README.md).
 
 ## The `.dida` format and the Python library
 
