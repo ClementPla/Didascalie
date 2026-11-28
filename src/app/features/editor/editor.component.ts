@@ -47,6 +47,7 @@ import {
   DownloadProgress,
   TauriEventService,
 } from '../../services/tauri-event';
+import { FrameTimeService } from '../../services/frame-time.service';
 import { IOService } from '../../services/io.service';
 import { MaskVolumeService } from '../../services/mask-volume.service';
 import { InspectionService } from '../inspect/inspection.service';
@@ -106,6 +107,7 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
   private keyboardService = inject(KeyboardShortcutService);
   private tauriEvents = inject(TauriEventService);
   private ioService = inject(IOService);
+  private frameTime = inject(FrameTimeService);
   private orchestratorService = inject(OrchestratorService);
   private ngZone = inject(NgZone);
   propagation = inject(PropagationService);
@@ -222,6 +224,13 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     // Look for the user's Python server while the editor is open. Before the
     // first await, so that ngOnDestroy always balances it.
     if (!IS_ANDROID) this.inferenceClient.startDiscovery();
+    // Time spent counts for the frame whose annotations the canvas holds. Subscribed
+    // before the first await, so the first load is not missed.
+    this.ioService.loaded$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() =>
+        this.frameTime.setFrame(this.sequenceService.currentFrame()?.id ?? null),
+      );
     await this.tauriEvents.initialize();
     this.initSubscriptions();
     this.ngZone.runOutsideAngular(() => {
@@ -245,9 +254,11 @@ export class EditorComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!IS_ANDROID) this.inferenceClient.stopDiscovery();
     this.volume.disable();
     window.removeEventListener('mousemove', this.updateMousePosition);
+    this.frameTime.setFrame(null);
   }
 
   private initSubscriptions() {
+
     this.keyboardService.action$
       .pipe(takeUntil(this.destroy$))
       .subscribe((action) => this.handleShortcutAction(action));

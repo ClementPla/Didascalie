@@ -8,4 +8,8 @@ annotatedCount: number, firstFrameId: number | null,
 /**
  * Any registration of this sequence has at least one keypoint pair.
  */
-hasKeypoints: boolean, };
+hasKeypoints: boolean, 
+/**
+ * Seconds the current user spent on its frames in the editor.
+ */
+secondsSpent: number, };

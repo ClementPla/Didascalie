@@ -78,6 +78,8 @@ pub struct GallerySequence {
     pub first_frame_id: Option<i64>,
     /// Any registration of this sequence has at least one keypoint pair.
     pub has_keypoints: bool,
+    /// Seconds the current user spent on its frames in the editor.
+    pub seconds_spent: f64,
 }
 
 #[tauri::command]
@@ -101,7 +103,13 @@ pub fn get_gallery_sequences(db: State<DbState>) -> Result<Vec<GallerySequence>>
                     FROM registrations r
                     JOIN keypoint_pairs kp ON kp.registration_id = r.id
                     WHERE r.sequence_id = s.id
-                ) as has_keypoints
+                ) as has_keypoints,
+                (
+                    SELECT COALESCE(SUM(t.seconds), 0.0)
+                    FROM frame_time t
+                    JOIN frames tf ON tf.id = t.frame_id
+                    WHERE tf.sequence_id = s.id
+                ) as seconds_spent
              FROM sequences s
              LEFT JOIN frames f ON f.sequence_id = s.id
              GROUP BY s.id
@@ -119,6 +127,7 @@ pub fn get_gallery_sequences(db: State<DbState>) -> Result<Vec<GallerySequence>>
                 annotated_count: row.get(5)?,
                 first_frame_id: row.get(6)?,
                 has_keypoints: row.get(7)?,
+                seconds_spent: row.get(8)?,
             })
         }).map_err(AppError::Database)?;
         

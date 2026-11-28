@@ -38,6 +38,7 @@ import {
   MAX_INSPECT_PANES,
 } from '../inspect/inspection.service';
 import { SequenceStatus, sequenceStatus } from '../../core/sequence-status';
+import { formatDuration } from '../../core/misc/duration';
 
 /** Which page to show once the filters are applied: the one holding the
  *  sequence open in the editor, the first, or the one already shown. */
@@ -57,6 +58,8 @@ interface GalleryItem {
    *  back to 'annotated'. */
   annotatedCount: number;
   hasKeypoints: boolean;
+  /** Seconds the current user spent on its frames in the editor. */
+  secondsSpent: number;
   /** Classification task -> the classes at least one frame was given. */
   classes: Record<string, string[] | undefined>;
   /** Regression task -> the mean of the values its frames were given. */
@@ -294,6 +297,7 @@ export class GalleryComponent implements AfterViewInit, OnDestroy {
           annotatedCount: seq.annotatedCount,
           frameIds: frameIdsBySequence[seq.id] ?? [],
           hasKeypoints: seq.hasKeypoints,
+          secondsSpent: seq.secondsSpent,
           classes: answersOf.get(seq.id)?.classes ?? {},
           regressions: answersOf.get(seq.id)?.regressions ?? {},
         }));
@@ -495,6 +499,7 @@ export class GalleryComponent implements AfterViewInit, OnDestroy {
         title: item.title,
         frameCount: item.frameCount,
         progress: item.progress,
+        secondsSpent: item.secondsSpent,
         classes: item.classes,
         regressions: item.regressions,
       })),
@@ -852,6 +857,13 @@ export class GalleryComponent implements AfterViewInit, OnDestroy {
   }
 
   // ── Getters for Template ─────────────────────────────────────────────────
+
+  /** Time the current user spent on the sequences listed, for the footer. */
+  get timeSpentListed(): string {
+    return formatDuration(
+      this.filteredItems.reduce((sum, item) => sum + item.secondsSpent, 0),
+    );
+  }
 
   get totalItems(): number {
     return this.galleryItems.length;

@@ -3,6 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { UserChange, UserFootprint, UserInfo, api } from '../../lib/api';
 import { ProjectScoped } from '../../core/project-scoped';
 import { IOService } from '../io.service';
+import { FrameTimeService } from '../frame-time.service';
 import { LabelsService } from '../labels/labels.service';
 import { ProjectLifecycleService } from '../project/project-lifecycle.service';
 import { ProjectService } from '../project/project.service';
@@ -24,6 +25,7 @@ export class UserService implements ProjectScoped {
   private readonly labels = inject(LabelsService);
   private readonly lifecycle = inject(ProjectLifecycleService);
   private readonly io = inject(IOService);
+  private readonly frameTime = inject(FrameTimeService);
 
   private readonly _current = signal<UserInfo | null>(null);
   private readonly _users = signal<UserInfo[]>([]);
@@ -87,6 +89,8 @@ export class UserService implements ProjectScoped {
   }
 
   private async flush(): Promise<void> {
+    // The time counted so far belongs to the account still logged in.
+    await this.frameTime.flush();
     if (!(await this.io.saveIfDirty())) {
       throw new Error(
         'The frame open in the editor could not be saved, so the account was not changed.',

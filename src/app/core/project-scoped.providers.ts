@@ -5,6 +5,7 @@ import { PROJECT_SCOPED } from './project-scoped';
 import { SequenceService } from '../services/sequence.service';
 import { WorklistService } from '../services/worklist.service';
 import { IOService } from '../services/io.service';
+import { FrameTimeService } from '../services/frame-time.service';
 import { MaskVolumeService } from '../services/mask-volume.service';
 import { ProjectionService } from '../experimental/volume3d/projection/projection.service';
 import { ProjectionPainterService } from '../experimental/volume3d/projection/projection-painter.service';
@@ -33,6 +34,7 @@ const PROJECT_SCOPED_SERVICES = [
   SequenceService,
   WorklistService,
   IOService,
+  FrameTimeService,
   MaskVolumeService,
   ProjectionService,
   ProjectionPainterService,

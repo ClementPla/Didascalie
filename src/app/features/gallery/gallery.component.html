@@ -355,6 +355,7 @@
         @for (item of items; track item.sequenceId) {
         <app-gallery-element
           [listMode]="true"
+          [secondsSpent]="item.secondsSpent"
           [selected]="selectedItems.includes(item.sequenceId)"
           [current]="item.sequenceId === currentSequenceId"
           (thumbnailSelected)="handleSelect($event)"
@@ -404,6 +405,11 @@
           {{ totalItems }} sequences
           }
         </small>
+        @if (timeSpentListed) {
+        <small pTooltip="Time you spent in the editor on the sequences listed">
+          <i class="pi pi-clock text-xs"></i> {{ timeSpentListed }}
+        </small>
+        }
         @if (hasSelection) {
         <small class="footer-selected">{{ selectedCount }} selected</small>
         }

@@ -23,11 +23,23 @@ Hovering over a sequence with several frames previews them in its thumbnail.
 - **Frame count**, to keep only long or short sequences.
 - **Keypoints**, to keep sequences with or without keypoints.
 
-Sequences can be sorted by name, number of frames or progress, and shown as a
-grid or a list.
+Sequences can be sorted by name, number of frames, progress or time spent, and
+shown as a grid or a list.
 
 The sort order, the layout and the thumbnail size are remembered. Filters are
 reset when you open another project.
+
+## Time spent
+
+Didascalie counts the time you spend on each frame in the editor. In the list
+layout each sequence shows its total, and the footer adds up the sequences
+listed, so filtering on "Reviewed" gives the time those took.
+
+Time counts only while a frame is open in the editor, the window has focus, and
+you have moved the mouse, scrolled or pressed a key in the last minute. A frame
+left open during a break stops counting after a minute. Time is kept per
+account, like the rest of your work, and stored in the project file
+(`frame_time` table: seconds per frame and per account).
 
 ## Review status
 

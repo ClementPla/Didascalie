@@ -20,6 +20,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { UIStateService } from './services/uistate.service';
 import { NotificationService } from './services/notification.service';
 import { IOService } from './services/io.service';
+import { FrameTimeService } from './services/frame-time.service';
 import { FpsDisplayComponent } from "./shared/fps-display/fps-display.component";
 import { ProjectService } from './services/project/project.service';
 import { UpdateService } from './services/update.service';
@@ -58,6 +59,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private themeService = inject(ThemeService);
   private messageService = inject(MessageService);
   private ioService = inject(IOService);
+  private frameTime = inject(FrameTimeService);
   projectService = inject(ProjectService);
   updateService = inject(UpdateService);
   userService = inject(UserService);
@@ -115,6 +117,8 @@ export class AppComponent implements OnInit, OnDestroy {
     try {
       const appWindow = getCurrentWindow();
       this.unlistenClose = await appWindow.onCloseRequested(async (event) => {
+        // The window closes once this handler returns, unless it prevents it.
+        await this.frameTime.flush();
         if (!this.ioService.isDirty()) return;
         event.preventDefault();
         let saved = false;
@@ -138,6 +142,7 @@ export class AppComponent implements OnInit, OnDestroy {
    */
   private readonly onVisibilityChange = (): void => {
     if (document.hidden) {
+      void this.frameTime.flush();
       void this.ioService.saveIfDirty();
     } else {
       void this.openIncomingProject();

@@ -194,6 +194,7 @@ pub fn run() {
             commands::text_description::save_text_description,
             commands::text_description::load_text_descriptions,
             commands::regression::save_regression,
+            commands::frame_time::add_frame_time,
             commands::regression::load_regressions,
             commands::dataset_io::list_dataset_formats,
             commands::dataset_io::export_dataset,

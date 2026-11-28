@@ -8,6 +8,8 @@ export interface WorklistEntry {
   frameCount: number;
   /** Reviewed frames over all frames, 0..1. */
   progress: number;
+  /** Seconds the current user spent on its frames in the editor. */
+  secondsSpent?: number;
   /** Classification task -> the classes at least one frame was given. */
   classes: Record<string, string[] | undefined>;
   /** Regression task -> the mean of the values its frames were given. */
@@ -16,7 +18,7 @@ export interface WorklistEntry {
 
 /** Something the list can be sorted by. */
 export interface SortField {
-  /** `name`, `frames`, `progress`, or `class:<task>` / `value:<task>`. */
+  /** `name`, `frames`, `progress`, `time`, or `class:<task>` / `value:<task>`. */
   id: string;
   label: string;
   /** What is compared; `undefined` (no answer) sorts last either way. */
@@ -33,6 +35,7 @@ const BASE_FIELDS: readonly SortField[] = [
   { id: 'name', label: 'Name', value: (e) => e.title },
   { id: 'frames', label: 'Frames', value: (e) => e.frameCount },
   { id: 'progress', label: 'Progress', value: (e) => e.progress },
+  { id: 'time', label: 'Time spent', value: (e) => e.secondsSpent ?? 0 },
 ];
 
 function compareValues(

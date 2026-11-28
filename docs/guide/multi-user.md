@@ -52,6 +52,7 @@ working alone is the same as before.
 | Classification answers | Labels, tasks and text fields |
 | Text descriptions | Registration keypoints |
 | The reviewed mark, and so the progress shown in the gallery | The trained model |
+| Time spent in the editor | |
 
 Everything you do in the application applies to your account only: the gallery
 shows your progress, export writes your annotations, propagation and clearing a

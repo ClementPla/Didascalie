@@ -10,6 +10,7 @@ import { TooltipModule } from 'primeng/tooltip';
 import { LabelledSwitchComponent } from '../../../shared/generics/labelled-switch/labelled-switch.component';
 
 import { api } from '../../../lib/api';
+import { formatDuration } from '../../../core/misc/duration';
 
 export interface ThumbnailSelectionEvent {
   id: number;
@@ -19,7 +20,6 @@ export interface ThumbnailSelectionEvent {
 
 /** How many frames of a sequence its card shows on hover. */
 const MAX_PREVIEW_FRAMES = 10;
-
 @Component({
   selector: 'app-gallery-element',
   imports: [
@@ -46,6 +46,9 @@ export class GalleryElementComponent
   readonly title = input('');
   readonly status = input<'empty' | 'annotated' | 'reviewed'>('empty');
   readonly frameCount = input(1);
+  /** Seconds the current user spent on the sequence in the editor. */
+  readonly secondsSpent = input(0);
+  readonly timeSpent = computed(() => formatDuration(this.secondsSpent()));
   /** The sequence has at least one keypoint pair. */
   readonly hasKeypoints = input(false);
 

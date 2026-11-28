@@ -16,6 +16,7 @@ import type { MicroscopyImport } from '../../lib/generated/MicroscopyImport';
 import { LabelsService } from '../labels/labels.service';
 import { NotificationService } from '../notification.service';
 import { ProjectLifecycleService } from './project-lifecycle.service';
+import { FrameTimeService } from '../frame-time.service';
 import {
   RecentProject,
   RecentProjectStats,
@@ -57,6 +58,7 @@ export type { RecentProject, RecentProjectStats } from './recent-projects';
 export class ProjectService {
   private labelService = inject(LabelsService);
   private lifecycle = inject(ProjectLifecycleService);
+  private frameTime = inject(FrameTimeService);
   private notifications = inject(NotificationService);
 
   private readonly STORAGE_KEY = 'didascalie_recent_projects';
@@ -252,6 +254,7 @@ export class ProjectService {
 
   async close(): Promise<void> {
     if (this._isOpen()) {
+      await this.frameTime.flush();
       await api.closeProject();
     }
     // This service is not in the project-scoped list: it drives the lifecycle.

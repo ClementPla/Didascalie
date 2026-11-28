@@ -155,6 +155,17 @@ CREATE TABLE IF NOT EXISTS frame_reviews (
     reviewed_at TEXT DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (frame_id, user_id)
 ) WITHOUT ROWID;
+-- Time each user spent on a frame in the editor, in seconds: only while the
+-- window has focus and the user did something in the last minute (see the
+-- frontend's `FrameTimeService`). Added to, never overwritten. Older builds
+-- ignore the table, so it needs no schema bump.
+CREATE TABLE IF NOT EXISTS frame_time (
+    frame_id INTEGER NOT NULL REFERENCES frames(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+    seconds REAL NOT NULL DEFAULT 0,
+    modified_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (frame_id, user_id)
+) WITHOUT ROWID;
 -- How a sequence's frames are displayed: per channel, a window, colour and
 -- gamma (`crate::pixels::display::DisplaySettings` as JSON). Shared by every
 -- account. A sequence without a row is shown with the automatic window.
@@ -258,4 +269,5 @@ pub const USER_SCOPED_TABLES: &[(&str, &str)] = &[
     ("text_descriptions", "id, frame_id, user_id, label_name, content, modified_at"),
     ("regressions", "id, frame_id, user_id, task_name, value, modified_at"),
     ("frame_reviews", "frame_id, user_id, reviewed_at"),
+    ("frame_time", "frame_id, user_id, seconds, modified_at"),
 ];

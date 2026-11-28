@@ -77,6 +77,11 @@
         <span
           >{{ frameCount() }} {{ frameCount() === 1 ? 'frame' : 'frames' }}</span
         >
+        @if (timeSpent()) {
+          <span class="flex gap-1 items-center" pTooltip="Time you spent on it in the editor">
+            <i class="pi pi-clock text-xs"></i>{{ timeSpent() }}
+          </span>
+        }
         <span
           class="font-medium px-2 py-0.5 rounded-full text-white text-xs"
           [ngClass]="statusBadgeClass"

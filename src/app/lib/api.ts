@@ -75,6 +75,7 @@ import type { PythonSegLayer } from './generated/PythonSegLayer';
 import type { PythonSequenceReport } from './generated/PythonSequenceReport';
 import type { RegressionConfig } from './generated/RegressionConfig';
 import type { RegressionData } from './generated/RegressionData';
+import type { FrameTimeEntry } from './generated/FrameTimeEntry';
 import type { RegressionType } from './generated/RegressionType';
 import type { ScribbleInput } from './generated/ScribbleInput';
 import type { SequenceAnswers } from './generated/SequenceAnswers';
@@ -689,6 +690,10 @@ export const api = {
    *  Resolves to the value as stored, rounded to the task's type. */
   saveRegression: (frameId: number, taskName: string, value: number | null) =>
     invoke<number | null>('save_regression', { frameId, taskName, value }),
+
+  /** Add editor time to frames, for the logged-in user. */
+  addFrameTime: (entries: FrameTimeEntry[]) =>
+    invoke<void>('add_frame_time', { entries }),
 
   getSequenceClassification: (sequenceId: number) =>
     invoke<SequenceClassification>('get_sequence_classification', {
