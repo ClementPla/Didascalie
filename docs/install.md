@@ -27,9 +27,36 @@ platform from the [Releases page](https://github.com/ClementPla/Didascalie/relea
 === "Linux"
 
     Download the `.AppImage` and make it executable, or the `.deb` if you are on a
-    Debian-derived distribution.
+    Debian-derived distribution. The `.deb` adds Didascalie to the app menu by
+    itself. For the AppImage, see
+    [Adding the AppImage to the Ubuntu app menu](#adding-the-appimage-to-the-ubuntu-app-menu).
 
 Didascalie checks for new releases on start-up and can update itself in place.
+
+### Adding the AppImage to the Ubuntu app menu
+
+The easiest way is [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever),
+from Flathub: drag the AppImage onto it and confirm. It adds Didascalie
+to the app menu with its icon, and needs no terminal.
+
+Or, from a terminal, in the folder where you downloaded the AppImage:
+
+```bash
+mkdir -p ~/Applications ~/.local/share/applications ~/.local/share/icons
+mv Didascalie_*_amd64.AppImage ~/Applications/Didascalie.AppImage
+chmod +x ~/Applications/Didascalie.AppImage
+curl -Lo ~/.local/share/icons/didascalie.png \
+  https://raw.githubusercontent.com/ClementPla/Didascalie/main/src-tauri/icons/128x128@2x.png
+printf '[Desktop Entry]\nType=Application\nName=Didascalie\nExec=%s %%U\nIcon=%s\nStartupWMClass=didascalie\n' \
+  ~/Applications/Didascalie.AppImage ~/.local/share/icons/didascalie.png \
+  > ~/.local/share/applications/didascalie.desktop
+```
+
+Didascalie then shows up in the search (Super key). Keep the file name
+`Didascalie.AppImage`: updates replace it in place, so the shortcut keeps working.
+
+If the AppImage does not start, install FUSE 2: `sudo apt install libfuse2t64`
+(`libfuse2` on Ubuntu 22.04).
 
 ## Android tablets
 
