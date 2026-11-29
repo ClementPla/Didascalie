@@ -1,4 +1,4 @@
-import { Component, inject, computed, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, computed, signal, ChangeDetectionStrategy, DoCheck } from '@angular/core';
 import { PanelModule } from 'primeng/panel';
 import { AccordionModule } from 'primeng/accordion';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
@@ -26,6 +26,13 @@ import { MaskOpsPanelComponent } from './mask-ops-panel/mask-ops-panel.component
 import { SequenceService } from "../../../services/sequence.service";
 import { ChannelsService } from "../services/channels.service";
 
+/** The drawers open, by accordion value; every one starts open. Kept here,
+ *  not on the component: the panel is destroyed whenever no drawer is on. */
+const openDrawers = signal<string[]>(['0', '1', '2', '3', '4', '5', '6', '7', '8']);
+/** The drawers the rail's buttons had on at the last check, so that a button
+ *  clicked while the panel was closed still counts as just turned on. */
+let railDrawersShown: Set<string> | null = null;
+
 @Component({
     selector: 'app-tool-setting',
     imports: [
@@ -48,7 +55,7 @@ import { ChannelsService } from "../services/channels.service";
     standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ToolSettingComponent {
+export class ToolSettingComponent implements DoCheck {
   editorService = inject(EditorService);
   sequenceService = inject(SequenceService);
   private channels = inject(ChannelsService);
@@ -71,6 +78,37 @@ export class ToolSettingComponent {
   flags = inject(FeatureFlagsService);
 
   ppOption = PostProcessOption;
+
+  readonly openDrawers = openDrawers;
+
+  /** Turning a drawer on from the rail opens it and folds every other one. */
+  ngDoCheck(): void {
+    const shown = this.railDrawers();
+    const before = railDrawersShown;
+    railDrawersShown = shown;
+    if (!before) return;
+    const added = [...shown].filter((key) => !before.has(key));
+    if (added.length) openDrawers.set(added);
+  }
+
+  onDrawersChange(value: unknown): void {
+    if (Array.isArray(value)) openDrawers.set(value.map(String));
+  }
+
+  /** The drawers a rail button is on for, under the same conditions as the
+   *  template's. Channels is left out: it follows the frame, not the rail. */
+  private railDrawers(): Set<string> {
+    const e = this.editorService;
+    const keys = new Set<string>();
+    if (e.touchSettingsOpen) keys.add('2');
+    if (e.useProcessing) keys.add('3');
+    if (e.penPostProcess || e.eraserPostProcess) keys.add('4');
+    if (e.smoothStrokes) keys.add('5');
+    if (e.edgesOnly) keys.add('6');
+    if (e.showBoundingBox) keys.add('7');
+    if (e.showMaskOps && this.isSegmentationProject) keys.add('8');
+    return keys;
+  }
 
   /** Pixel-level projects: the Boolean section applies. */
   get isSegmentationProject(): boolean {
