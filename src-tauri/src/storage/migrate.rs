@@ -78,6 +78,17 @@ pub(super) fn run_migrations(conn: &Connection) -> Result<()> {
     conn.execute_batch(super::schema::SCHEMA)
         .map_err(AppError::Database)?;
 
+    // A table that should be per account but has no `user_id`: pydidascalie
+    // adds its tables in the v3 layout, and a build that did not know a table
+    // stamped the project past v4 without converting it. Converted on every
+    // open, whatever the version, so such a project mends itself.
+    if version >= 4 && !tables_without_accounts(conn)?.is_empty() {
+        let tx = conn.unchecked_transaction().map_err(AppError::Database)?;
+        let owner = first_admin(&tx)?;
+        give_tables_accounts(&tx, owner)?;
+        tx.commit().map_err(AppError::Database)?;
+    }
+
     if version == SCHEMA_VERSION {
         return Ok(());
     }
@@ -173,39 +184,65 @@ fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool> {
     Ok(n > 0)
 }
 
-/// v3 -> v4. On a fresh database only the first account is missing.
-fn migrate_to_user_accounts(conn: &Connection) -> Result<()> {
-    // What the project held before accounts goes to its first administrator.
-    let owner: i64 = conn.query_row(
+/// The account that owns what a project held before it had accounts.
+fn first_admin(conn: &Connection) -> Result<i64> {
+    Ok(conn.query_row(
         "SELECT id FROM users ORDER BY role = 'admin' DESC, id LIMIT 1",
         [],
         |row| row.get(0),
-    )?;
+    )?)
+}
 
-    let outdated: Vec<&(&str, &str)> = V3_PER_USER_TABLES
-        .iter()
-        .filter(|(table, _)| !has_column(conn, table, "user_id").unwrap_or(true))
-        .collect();
-    if !outdated.is_empty() {
-        for (table, _) in &outdated {
-            conn.execute_batch(&format!("ALTER TABLE {table} RENAME TO {table}_v3;"))?;
+/// The per-account tables that exist without a `user_id` column.
+fn tables_without_accounts(conn: &Connection) -> Result<Vec<&'static (&'static str, &'static str)>> {
+    let mut out = Vec::new();
+    for entry in V3_PER_USER_TABLES {
+        let (table, _) = entry;
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            params![table],
+            |row| row.get(0),
+        )?;
+        if exists > 0 && !has_column(conn, table, "user_id")? {
+            out.push(entry);
         }
-        // Recreates the tables just moved aside, in their current shape.
-        conn.execute_batch(super::schema::SCHEMA)?;
-        for (table, columns) in &outdated {
-            conn.execute(
-                &format!(
-                    "INSERT INTO {table} ({columns}, user_id)
-                     SELECT {columns}, ?1 FROM {table}_v3"
-                ),
-                params![owner],
-            )?;
-            conn.execute_batch(&format!("DROP TABLE {table}_v3;"))?;
-        }
-        // Once more for the indexes: each kept its name while its table was renamed,
-        // so it was skipped above and then went with the dropped table.
-        conn.execute_batch(super::schema::SCHEMA)?;
     }
+    Ok(out)
+}
+
+/// Rebuild the tables without `user_id` in their current shape, their rows
+/// going to `owner`.
+fn give_tables_accounts(conn: &Connection, owner: i64) -> Result<()> {
+    let outdated = tables_without_accounts(conn)?;
+    if outdated.is_empty() {
+        return Ok(());
+    }
+    for (table, _) in &outdated {
+        conn.execute_batch(&format!("ALTER TABLE {table} RENAME TO {table}_v3;"))?;
+    }
+    // Recreates the tables just moved aside, in their current shape.
+    conn.execute_batch(super::schema::SCHEMA)?;
+    for (table, columns) in &outdated {
+        conn.execute(
+            &format!(
+                "INSERT INTO {table} ({columns}, user_id)
+                 SELECT {columns}, ?1 FROM {table}_v3"
+            ),
+            params![owner],
+        )?;
+        conn.execute_batch(&format!("DROP TABLE {table}_v3;"))?;
+    }
+    // Once more for the indexes: each kept its name while its table was renamed,
+    // so it was skipped above and then went with the dropped table.
+    conn.execute_batch(super::schema::SCHEMA)?;
+    Ok(())
+}
+
+/// v3 -> v4. On a fresh database only the first account is missing.
+fn migrate_to_user_accounts(conn: &Connection) -> Result<()> {
+    // What the project held before accounts goes to its first administrator.
+    let owner = first_admin(conn)?;
+    give_tables_accounts(conn, owner)?;
 
     // "Reviewed" used to be one flag per frame; it becomes the owner's review.
     if has_column(conn, "frames", "reviewed")? {
@@ -483,6 +520,32 @@ mod tests {
         );
     }
 
+    /// A build that did not know `keypoint_annotations` stamped the project
+    /// past v4 and left the table without `user_id`; the next open mends it.
+    #[test]
+    fn a_table_left_without_accounts_by_an_older_build_is_converted_later() {
+        let conn = v3_project();
+        run_migrations(&conn).unwrap();
+        conn.execute_batch(
+            "DROP TABLE keypoint_annotations;
+             CREATE TABLE keypoint_annotations (id INTEGER PRIMARY KEY,
+                 frame_id INTEGER NOT NULL REFERENCES frames(id) ON DELETE CASCADE,
+                 label_id INTEGER NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+                 sets JSON NOT NULL, modified_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                 UNIQUE(frame_id, label_id));
+             INSERT INTO keypoint_annotations (frame_id, label_id, sets) VALUES (1, 1, '[]');",
+        )
+        .unwrap();
+        assert_eq!(read_version(&conn), SCHEMA_VERSION);
+
+        run_migrations(&conn).unwrap();
+
+        let user: i64 = conn
+            .query_row("SELECT user_id FROM keypoint_annotations", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(user, DEFAULT_USER_ID);
+    }
+
     #[test]
     fn migrating_twice_changes_nothing() {
         let conn = v3_project();
@@ -501,3 +564,4 @@ mod tests {
         assert!(run_migrations(&conn).is_err());
     }
 }
+

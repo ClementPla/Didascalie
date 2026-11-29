@@ -1,5 +1,17 @@
 <p-toolbar>
   <ng-template #start>
+    <p-button
+      class="nav-button nav-home"
+      routerLink="/"
+      routerLinkActive="nav-button--active"
+      [routerLinkActiveOptions]="{ exact: true }"
+      icon="pi pi-home"
+      pTooltip="Home"
+      tooltipPosition="bottom"
+      ariaLabel="Home"
+      [rounded]="true"
+      [text]="true"
+    ></p-button>
     <span class="toolbar"> Didascalie </span>
     @if (updateService.currentVersion(); as version) {
       <span
@@ -29,105 +41,127 @@
   </ng-template>
 
   <ng-template #center>
-    <p class="flex gap-8">
-      <p-button
-        routerLink="/"
-        icon="pi pi-home"
-        [rounded]="true"
-        [text]="true"
-        [raised]="true"
-      ></p-button>
+    <!-- In working order: the project's setup, browsing it, annotating it,
+         then reviewing and exporting. The current page is marked. -->
+    <nav class="app-nav" aria-label="Pages">
       <!-- Shared by every user of the project, so administrators only. -->
       @if (userService.isAdmin()) {
-        <p-button
-          routerLink="agreement/"
-          icon="pi pi-chart-bar"
-          pTooltip="Inter-grader agreement"
-          tooltipPosition="right"
-          [rounded]="true"
-          [text]="true"
-          [raised]="true"
-        >
-        </p-button>
-        <p-button
-          routerLink="settings/"
-          icon="pi pi-cog"
-          pTooltip="Project settings"
-          tooltipPosition="right"
-          [rounded]="true"
-          [text]="true"
-          [raised]="true"
-        >
-        </p-button>
+        <div class="app-nav__group">
+          <p-button
+            class="nav-button"
+            routerLink="settings/"
+            routerLinkActive="nav-button--active"
+            icon="pi pi-cog"
+            pTooltip="Project settings"
+            tooltipPosition="bottom"
+            ariaLabel="Project settings"
+            [rounded]="true"
+            [text]="true"
+          ></p-button>
+        </div>
       }
-      <p-button
-        #galleryButton
-        routerLink="gallery/"
-        icon="pi pi-list"
-        [rounded]="true"
-        [text]="true"
-        [disabled]="!canWork()"
-        [raised]="true"
-      >
-      </p-button>
 
-      <p-button
-        routerLink="editor/"
-        icon="pi pi-pencil"
-        [rounded]="true"
-        [text]="true"
-        [disabled]="!canWork()"
-        [raised]="true"
-      >
-      </p-button>
-      <p-button
-        routerLink="registration/"
-        icon="pi pi-map"
-        [rounded]="true"
-        [text]="true"
-        [disabled]="!canWork()"
-        [raised]="true"
-      >
-      </p-button>
-      <p-button
-        routerLink="inspect/"
-        icon="pi pi-video"
-        pTooltip="Inspect sequence"
-        tooltipPosition="right"
-        [rounded]="true"
-        [text]="true"
-        [disabled]="!canWork()"
-        [raised]="true"
-      >
-      </p-button>
-      @if (!isAndroid) {
-      <p-button
-        routerLink="model-lab/"
-        icon="pi pi-chart-line"
-        pTooltip="Segmentation head lab"
-        tooltipPosition="right"
-        [rounded]="true"
-        [text]="true"
-        [disabled]="!canWork()"
-        [raised]="true"
-      >
-      </p-button>
-      }
-      <!-- Export writes to a folder picked on the desktop. The tablet build
-           hands the project back whole instead ("save a copy"). -->
-      @if (!isAndroid) {
+      <div class="app-nav__group">
         <p-button
-          routerLink="export/"
-          icon="pi pi-file-export"
+          #galleryButton
+          class="nav-button"
+          routerLink="gallery/"
+          routerLinkActive="nav-button--active"
+          icon="pi pi-list"
+          pTooltip="Gallery"
+          tooltipPosition="bottom"
+          ariaLabel="Gallery"
           [rounded]="true"
           [text]="true"
           [disabled]="!canWork()"
-          [raised]="true"
-        >
-        </p-button>
-      }
+        ></p-button>
+        <p-button
+          class="nav-button"
+          routerLink="inspect/"
+          routerLinkActive="nav-button--active"
+          icon="pi pi-video"
+          pTooltip="Inspect sequence"
+          tooltipPosition="bottom"
+          ariaLabel="Inspect sequence"
+          [rounded]="true"
+          [text]="true"
+          [disabled]="!canWork()"
+        ></p-button>
+      </div>
 
-    </p>
+      <div class="app-nav__group">
+        <p-button
+          class="nav-button"
+          routerLink="editor/"
+          routerLinkActive="nav-button--active"
+          icon="pi pi-pencil"
+          pTooltip="Editor"
+          tooltipPosition="bottom"
+          ariaLabel="Editor"
+          [rounded]="true"
+          [text]="true"
+          [disabled]="!canWork()"
+        ></p-button>
+        <p-button
+          class="nav-button"
+          routerLink="registration/"
+          routerLinkActive="nav-button--active"
+          icon="pi pi-map"
+          pTooltip="Registration"
+          tooltipPosition="bottom"
+          ariaLabel="Registration"
+          [rounded]="true"
+          [text]="true"
+          [disabled]="!canWork()"
+        ></p-button>
+        @if (!isAndroid) {
+          <p-button
+            class="nav-button"
+            routerLink="model-lab/"
+            routerLinkActive="nav-button--active"
+            icon="pi pi-chart-line"
+            pTooltip="Segmentation head lab"
+            tooltipPosition="bottom"
+            ariaLabel="Segmentation head lab"
+            [rounded]="true"
+            [text]="true"
+            [disabled]="!canWork()"
+          ></p-button>
+        }
+      </div>
+
+      <div class="app-nav__group">
+        @if (userService.isAdmin()) {
+          <p-button
+            class="nav-button"
+            routerLink="agreement/"
+            routerLinkActive="nav-button--active"
+            icon="pi pi-chart-bar"
+            pTooltip="Inter-grader agreement"
+            tooltipPosition="bottom"
+            ariaLabel="Inter-grader agreement"
+            [rounded]="true"
+            [text]="true"
+          ></p-button>
+        }
+        <!-- Export writes to a folder picked on the desktop. The tablet build
+             hands the project back whole instead ("save a copy"). -->
+        @if (!isAndroid) {
+          <p-button
+            class="nav-button"
+            routerLink="export/"
+            routerLinkActive="nav-button--active"
+            icon="pi pi-file-export"
+            pTooltip="Export"
+            tooltipPosition="bottom"
+            ariaLabel="Export"
+            [rounded]="true"
+            [text]="true"
+            [disabled]="!canWork()"
+          ></p-button>
+        }
+      </div>
+    </nav>
   </ng-template>
   <ng-template pTemplate="end">
     @if (isProjectStarted()) {

@@ -290,13 +290,19 @@ def my_matcher(reference, moving, existing):
 ```
 
 1. Open the registration view and pick the reference and moving frames.
-2. Click **Find keypoints with user function** in the sidebar.
-3. Pick a function in the list and click the button again.
+2. A **Python functions** panel opens at the right of the view, as in the
+   editor, with one row per keypoint function. The arrow at its top folds it
+   away.
+3. Click a function's run button (:material-play:). The pairs it returns are
+   added to those already placed.
+
+The panel shows only while the Python process serves at least one keypoint
+function.
 
 A call times out after 30 seconds. `register_kpts` was formerly `register`,
 which still works.
 
-<!-- SCREENSHOT: registration sidebar connected to Python, with the list of registered functions. -->
+<!-- SCREENSHOT: registration view with the Python functions panel listing a keypoint function. -->
 
 ## The server
 
@@ -309,8 +315,8 @@ serve(port=5556, host="tcp://*")
 The application looks at `127.0.0.1:5556`; the panel's header shows the endpoint
 it is using. To change it, click the connection
 button (:material-link-variant:) at the right of the top toolbar and set the host
-and port under **Python functions server**. The registration sidebar has the same
-setting under **Change port**.
+and port under **Python functions server**. The registration view uses the same
+setting.
 
 <!-- SCREENSHOT: the Connections popover, connected to a server. -->
 

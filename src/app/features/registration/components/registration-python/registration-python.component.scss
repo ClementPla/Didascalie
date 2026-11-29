@@ -1,0 +1,24 @@
+// The column itself; the panel inside is styled as the editor's.
+:host {
+  display: contents;
+}
+
+.py-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+  width: 20rem;
+  min-height: 0;
+  padding: 0.5rem;
+  overflow-y: auto;
+  border-left: 1px solid var(--p-content-border-color, rgba(255, 255, 255, 0.08));
+
+  &--collapsed {
+    width: auto;
+  }
+
+  &__toggle {
+    align-self: flex-start;
+  }
+}

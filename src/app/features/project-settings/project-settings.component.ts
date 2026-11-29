@@ -1,4 +1,6 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { save } from '@tauri-apps/plugin-dialog';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
@@ -7,10 +9,10 @@ import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ColorPickerModule } from 'primeng/colorpicker';
 import { DialogModule } from 'primeng/dialog';
-import { FieldsetModule } from 'primeng/fieldset';
 import { InputTextModule } from 'primeng/inputtext';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SelectModule } from 'primeng/select';
+import { SelectButtonModule } from 'primeng/selectbutton';
 import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
 
@@ -25,7 +27,6 @@ import {
 } from '../../lib/api';
 import { SegLabel } from '../../core/interface';
 import { getDefaultColor } from '../../core/misc/colors';
-import { LabelsService } from '../../services/labels/labels.service';
 import { NotificationService } from '../../services/notification.service';
 import { ProjectService } from '../../services/project/project.service';
 import { LabelledSwitchComponent } from '../../shared/generics/labelled-switch/labelled-switch.component';
@@ -36,6 +37,14 @@ import { FolderDropZoneComponent } from '../launcher/folder-drop-zone/folder-dro
 import { ProjectSettingsService } from './project-settings.service';
 import { errorMessage, plural } from '../../core/misc/text';
 import { LabelSchema, LabelSchemaDialogComponent } from './label-schema-dialog.component';
+import { ConfigSource, DraftConfigSource, LiveConfigSource } from './config-source';
+import { UserService } from '../../services/users/user.service';
+
+/** Remembers the name last typed, so it is asked once per machine. */
+const OWNER_NAME_KEY = 'didascalie_user_name';
+
+/** The section the page shows, kept across visits to the page. */
+const sectionShown = signal<SettingsSection>('general');
 
 /** A destructive edit waiting for the user to acknowledge what it deletes. */
 interface PendingDelete {
@@ -46,6 +55,25 @@ interface PendingDelete {
   resolve: (confirmed: boolean) => void;
 }
 
+/** The sections of the page, one shown at a time. */
+export type SettingsSection =
+  | 'general'
+  | 'images'
+  | 'segmentation'
+  | 'classification'
+  | 'regression'
+  | 'text';
+
+/** An entry of the section list, with a one-line summary of the section. */
+interface NavItem {
+  id: SettingsSection;
+  title: string;
+  icon: string;
+  summary: string;
+  /** Something must be filled in before the project can be created. */
+  attention?: boolean;
+}
+
 /** A classification task as the page lists it, multiclass or multilabel. */
 interface TaskRow {
   name: string;
@@ -54,10 +82,15 @@ interface TaskRow {
 }
 
 /**
- * Edit the configuration of the open project: its name, images, labels and
- * tasks. Every control applies its change at once, as one `ProjectEdit`
- * written in a single transaction. A deletion that would erase annotations
- * first shows what will be lost and asks for an acknowledgment.
+ * The configuration of a project: its name, images, labels and tasks. One
+ * page in two modes, from the route's `mode`:
+ *
+ * - `edit` (Project settings): every control applies its change at once, as
+ *   one `ProjectEdit` written to the open project in a single transaction. A
+ *   deletion that would erase annotations first shows what will be lost and
+ *   asks for an acknowledgment.
+ * - `create` (New project): the same edits go to a draft in memory (see
+ *   `DraftConfigSource`), and the project is created from it at the end.
  */
 @Component({
   selector: 'app-project-settings',
@@ -69,10 +102,10 @@ interface TaskRow {
     CheckboxModule,
     ColorPickerModule,
     DialogModule,
-    FieldsetModule,
     InputTextModule,
     ProgressBarModule,
     SelectModule,
+    SelectButtonModule,
     TagModule,
     TooltipModule,
     LabelledSwitchComponent,
@@ -89,10 +122,18 @@ export class ProjectSettingsComponent {
   private readonly microscopyDialog = viewChild.required(MicroscopyImportDialogComponent);
   readonly project = inject(ProjectService);
   private readonly settings = inject(ProjectSettingsService);
-  private readonly labelsService = inject(LabelsService);
   private readonly notifications = inject(NotificationService);
+  private readonly router = inject(Router);
+  private readonly users = inject(UserService);
 
-  readonly config = this.project.config;
+  /** Creating a new project, or editing the open one. */
+  readonly creating = inject(ActivatedRoute).snapshot.data['mode'] === 'create';
+
+  /** The project being created; null when editing. */
+  private readonly draft = this.creating ? new DraftConfigSource() : null;
+  private readonly source: ConfigSource = this.draft ?? new LiveConfigSource();
+
+  readonly config = this.source.config;
   /** The image folder as this computer reaches it. */
   readonly imageFolder = computed(
     () => this.project.imageFolder()?.folder ?? this.config().input_folder,
@@ -102,14 +143,80 @@ export class ProjectSettingsComponent {
    *  field would throw the focus out of it. */
   readonly busy = signal(false);
 
+  /** The section shown. Kept while the app runs, so coming back to the page
+   *  shows the same one. */
+  readonly section = this.creating ? signal<SettingsSection>('general') : sectionShown;
+
+  /** The section list, grouped, each entry saying what its section holds. */
+  readonly navGroups = computed<{ title: string; items: NavItem[] }[]>(() => {
+    const config = this.config();
+    const off = (on: boolean | null | undefined, text: string) => (on ? text : `Off · ${text}`);
+    return [
+      {
+        title: 'Project',
+        items: [
+          {
+            id: 'general',
+            title: 'General',
+            icon: 'pi-cog',
+            summary: this.creating
+              ? config.name && this.savePath()
+                ? config.name
+                : 'Name and file needed'
+              : config.name,
+            attention: this.creating && !(config.name && this.savePath()),
+          },
+          {
+            id: 'images',
+            title: 'Images',
+            icon: 'pi-images',
+            summary: this.creating
+              ? (baseName(this.addFolder()) ?? 'Folder needed')
+              : plural(this.project.framesCount(), 'image'),
+            attention: this.creating && !this.addFolder(),
+          },
+        ],
+      },
+      {
+        title: 'What to annotate',
+        items: [
+          {
+            id: 'segmentation',
+            title: 'Segmentation',
+            icon: 'pi-pencil',
+            summary: off(config.segmentation_enabled, plural(this.labels().length, 'label')),
+          },
+          {
+            id: 'classification',
+            title: 'Classification',
+            icon: 'pi-list-check',
+            summary: off(config.classification_enabled, plural(this.tasks().length, 'task')),
+          },
+          {
+            id: 'regression',
+            title: 'Regression',
+            icon: 'pi-sliders-h',
+            summary: off(config.regression_enabled, plural(this.regressionTasks().length, 'value')),
+          },
+          {
+            id: 'text',
+            title: 'Text descriptions',
+            icon: 'pi-align-left',
+            summary: off(config.text_description_enabled, plural(this.textFields().length, 'field')),
+          },
+        ],
+      },
+    ];
+  });
+
   /** Edits run one after the other, in the order they were made. */
   private queue: Promise<unknown> = Promise.resolve();
 
   // ── Labels ────────────────────────────────────────────────────────────────
 
-  /** Snapshot of the label list, which `LabelsService` replaces after every
-   *  edit. */
-  readonly labels = signal<SegLabel[]>([...this.labelsService.listSegmentationLabels]);
+  /** A new order shown while it is being written. */
+  private readonly labelOrder = signal<SegLabel[] | null>(null);
+  readonly labels = computed(() => this.labelOrder() ?? this.source.labels());
 
   /** Colours picked but not yet written, by label id. Committed when the
    *  picker closes. */
@@ -162,7 +269,7 @@ export class ProjectSettingsComponent {
    *  which case its images are embedded. Only for display: the backend decides. */
   readonly addFolderIsOutside = computed(() => {
     const folder = this.addFolder();
-    if (!folder) return false;
+    if (!folder || this.creating) return false;
     const root = this.imageFolder();
     if (!root) return true;
     const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '');
@@ -205,8 +312,8 @@ export class ProjectSettingsComponent {
     if (event.previousIndex === event.currentIndex) return;
     const labels = [...this.labels()];
     moveItemInArray(labels, event.previousIndex, event.currentIndex);
-    // Shown at once; `run` re-reads the real list afterwards.
-    this.labels.set(labels);
+    // Shown at once, until the edit lands.
+    this.labelOrder.set(labels);
     await this.run({ type: 'reorderLabels', ids: labels.map((l) => l.id) });
   }
 
@@ -255,10 +362,10 @@ export class ProjectSettingsComponent {
   schemaSummary(label: SegLabel): string {
     const parts: string[] = [];
     const n = label.attributes?.length ?? 0;
-    if (n > 0) parts.push(`${n} attribute${n === 1 ? '' : 's'}`);
+    if (n > 0) parts.push(`${n} field${n === 1 ? '' : 's'}`);
     const points = label.keypoints?.points.length ?? 0;
-    if (points > 0) parts.push(`${points}-point template`);
-    return parts.length ? parts.join(', ') : 'No attributes, free keypoints';
+    if (points > 0) parts.push(`${points} named keypoints`);
+    return parts.length ? parts.join(', ') : 'No fields, free keypoints';
   }
 
   deleteLabel(label: SegLabel): Promise<void> {
@@ -441,6 +548,10 @@ export class ProjectSettingsComponent {
   onAddFolderChange(path: string): void {
     this.addFolder.set(path || null);
     this.lastImport.set(null);
+    // A new project is named after its folder until it is given a name.
+    if (this.draft && path && !this.config().name) {
+      this.draft.update({ name: baseName(path) ?? '' });
+    }
   }
 
   async addImages(): Promise<void> {
@@ -482,6 +593,114 @@ export class ProjectSettingsComponent {
     }
   }
 
+  // ── Creating ─────────────────────────────────────────────────────────────
+
+  /** The kinds of segmentation a new project can have. */
+  readonly segmentationKinds = [
+    { label: 'Semantic', value: false },
+    { label: 'Instance', value: true },
+  ];
+
+  setInstanceSegmentation(instance: boolean): void {
+    this.draft?.update({ instance_segmentation_enabled: instance });
+  }
+
+  /** Name of the project's first account, its administrator. Optional. */
+  ownerName = localStorage.getItem(OWNER_NAME_KEY) ?? '';
+
+  readonly savePath = signal<string | null>(null);
+  readonly creatingProject = signal(false);
+
+  /** What is still needed before the project can be created. */
+  readonly missing = computed(() =>
+    [
+      !this.config().name.trim() && 'a name',
+      !this.savePath() && 'where to save it',
+      !this.addFolder() && 'an image folder',
+    ].filter((m): m is string => !!m),
+  );
+
+  /** The new project's name. An empty one is kept while typing: creating
+   *  asks for one. */
+  renameDraft(input: HTMLInputElement): void {
+    this.draft?.update({ name: input.value.trim() });
+  }
+
+  async chooseSavePath(): Promise<void> {
+    const name = this.config().name.trim() || 'untitled';
+    const path = await save({
+      defaultPath: `${name}.dida`,
+      filters: [{ name: 'Didascalie Project', extensions: ['dida'] }],
+    });
+    if (path) this.savePath.set(path);
+  }
+
+  goBack(): void {
+    this.router.navigate(['/']);
+  }
+
+  async createProject(): Promise<void> {
+    const draft = this.draft;
+    const path = this.savePath();
+    const folder = this.addFolder();
+    if (!draft || !path || !folder || this.missing().length || this.creatingProject()) return;
+
+    draft.update({
+      input_folder: folder,
+      images_embedded: this.addEmbed,
+      extensions: this.addExtensions,
+      input_regex: this.addRegex,
+      recursive: this.addRecursive,
+      folders_as_sequences: this.addFoldersAsSequences,
+    });
+    const config = draft.toConfig();
+    this.creatingProject.set(true);
+    try {
+      this.project.setVideoFrameStep(this.addVideoFrameStep);
+      // Microscopy files are chosen before the project exists: cancelling
+      // leaves nothing behind.
+      const microscopy = await this.microscopyDialog().chooseFor({
+        folderPath: folder,
+        embedImages: config.images_embedded,
+        extensions: config.extensions,
+        inputRegex: config.input_regex,
+        recursive: config.recursive,
+        foldersAsSequences: config.folders_as_sequences,
+        videoFrameStep: this.project.videoFrameStep(),
+      });
+      if (microscopy === null) return;
+      await this.project.create(path, config);
+      await this.nameOwner();
+      const result = await this.project.scanFolder(microscopy);
+      this.notifications.success(
+        'Project created',
+        `Imported ${plural(result.framesImported, 'image')} in ${plural(result.sequencesCreated, 'sequence')}`,
+      );
+      this.router.navigate(['/gallery']);
+    } catch (error) {
+      this.notifications.error('Could not create the project', errorMessage(error));
+    } finally {
+      this.creatingProject.set(false);
+    }
+  }
+
+  /** Rename the project's first account after its creator. A failure is
+   *  reported, not thrown: the project is already created. */
+  private async nameOwner(): Promise<void> {
+    const name = this.ownerName.trim();
+    if (!name) return;
+    try {
+      if (!(await this.users.ensureSession())) return;
+      const me = this.users.current()!;
+      if (me.name !== name) {
+        await this.users.update(me.id, { type: 'rename', name });
+      }
+      localStorage.setItem(OWNER_NAME_KEY, name);
+    } catch (error) {
+      console.error('[project-settings] could not name the first account', error);
+    }
+  }
+
   // ── Confirmation dialog ──────────────────────────────────────────────────
 
   answer(confirmed: boolean): void {
@@ -501,13 +720,13 @@ export class ProjectSettingsComponent {
   private async execute(edit: ProjectEdit): Promise<boolean> {
     this.busy.set(true);
     try {
-      await this.settings.apply(edit);
+      await this.source.apply(edit);
       return true;
     } catch (error) {
       this.notifications.error('Could not change the project', errorMessage(error));
       return false;
     } finally {
-      this.labels.set([...this.labelsService.listSegmentationLabels]);
+      this.labelOrder.set(null);
       this.busy.set(false);
     }
   }
@@ -528,7 +747,7 @@ export class ProjectSettingsComponent {
 
       let consequences: string[];
       try {
-        const impact = await this.settings.impact(edit);
+        const impact = await this.source.impact(edit);
         consequences = describe(impact).filter((line): line is string => !!line);
       } catch (error) {
         this.notifications.error('Could not change the project', errorMessage(error));
@@ -566,4 +785,10 @@ export class ProjectSettingsComponent {
       if (!taken.includes(candidate)) return candidate;
     }
   }
+}
+
+/** The last part of a path, or null without one. */
+function baseName(path: string | null): string | null {
+  if (!path) return null;
+  return path.split(/[/\\]/).filter(Boolean).pop() ?? null;
 }

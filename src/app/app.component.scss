@@ -9,6 +9,50 @@ p-toolbar {
   flex: 0 0 auto;
 }
 
+.nav-home {
+  margin-right: 0.5rem;
+}
+
+// The page buttons, in groups of related pages.
+.app-nav {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+
+  &__group {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.15rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--p-content-border-color) 30%, transparent);
+  }
+}
+
+// The page shown: a filled button and a bar under it.
+.nav-button {
+  position: relative;
+  display: inline-flex;
+
+  &--active {
+    ::ng-deep .p-button {
+      color: var(--p-primary-contrast-color);
+      background: var(--p-primary-color);
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: 25%;
+      right: 25%;
+      bottom: -0.45rem;
+      height: 3px;
+      border-radius: 2px;
+      background: var(--p-primary-color);
+    }
+  }
+}
+
 .app-version {
   display: inline-flex;
   align-items: center;

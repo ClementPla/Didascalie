@@ -10,14 +10,21 @@ import { saveBeforeLeavingGuard } from './guards/unsaved-changes.guard';
 import { EditorComponent } from './features/editor/editor.component';
 import { ExportComponent } from './features/export/export.component';
 import { LauncherComponent } from './features/launcher/launcher.component';
-import { NewProjectComponent } from './features/launcher/new-project/new-project.component';
 import { RegistrationComponent } from './features/registration/components/registration.component';
 /** Views that do not exist in the tablet build. */
 const notOnAndroid: CanActivateFn = () => !IS_ANDROID;
 
 export const routes: Routes = [
   { path: '', component: LauncherComponent },
-  { path: 'new', component: NewProjectComponent },
+  {
+    // The project settings page, creating a project instead of editing one.
+    path: 'new',
+    loadComponent: () =>
+      import('./features/project-settings/project-settings.component').then(
+        (m) => m.ProjectSettingsComponent,
+      ),
+    data: { mode: 'create' },
+  },
   {
     path: 'gallery',
     component: GalleryComponent,

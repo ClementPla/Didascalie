@@ -18,6 +18,8 @@ import { SelectModule } from 'primeng/select';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 
 import type { SegLabel } from '../../core/interface';
+import { AttributeChange, AttributeValues, withAttribute } from '../../core/attributes';
+import { AttributeFormComponent } from '../../shared/generics/attribute-form/attribute-form.component';
 import type { AttributeDef } from '../../lib/generated/AttributeDef';
 import type { AttributeKind } from '../../lib/generated/AttributeKind';
 import type { KeypointTemplate } from '../../lib/generated/KeypointTemplate';
@@ -39,10 +41,10 @@ interface DraftAttribute {
 }
 
 const KINDS: { label: string; value: AttributeKind }[] = [
-  { label: 'Choice (one)', value: 'choice' },
-  { label: 'Choice (several)', value: 'multichoice' },
-  { label: 'Number', value: 'number' },
+  { label: 'Pick one', value: 'choice' },
+  { label: 'Pick several', value: 'multichoice' },
   { label: 'Yes / no', value: 'bool' },
+  { label: 'Number', value: 'number' },
   { label: 'Text', value: 'text' },
 ];
 
@@ -102,6 +104,17 @@ export function schemaProblem(schema: LabelSchema): string | null {
   return null;
 }
 
+/** The fields the preview can draw while the user types: named, each name
+ *  once, and a choice only once it has options. */
+export function previewable(defs: readonly AttributeDef[]): AttributeDef[] {
+  const seen = new Set<string>();
+  return defs.filter((def) => {
+    if (!def.name || seen.has(def.name)) return false;
+    seen.add(def.name);
+    return !((def.kind === 'choice' || def.kind === 'multichoice') && !def.options?.length);
+  });
+}
+
 /**
  * Edits what a label's shapes and keypoints can be given (attributes), and the
  * named points its keypoints are placed as (a template, with the edges drawn
@@ -112,6 +125,7 @@ export function schemaProblem(schema: LabelSchema): string | null {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AttributeFormComponent,
     NgTemplateOutlet,
     FormsModule,
     ButtonModule,
@@ -124,7 +138,7 @@ export function schemaProblem(schema: LabelSchema): string | null {
   ],
   template: `
     <p-dialog
-      [header]="'Attributes and keypoints of “' + (label()?.label ?? '') + '”'"
+      [header]="'Fields and keypoints of “' + (label()?.label ?? '') + '”'"
       [(visible)]="visible"
       [modal]="true"
       [style]="{ width: 'min(44rem, 95vw)' }"
@@ -132,18 +146,28 @@ export function schemaProblem(schema: LabelSchema): string | null {
       appendTo="body"
     >
       <section class="block">
-        <h4>Attributes</h4>
+        <h4>Fields</h4>
         <small class="hint">
-          Values each vector shape and keypoint of this label can be given, in
-          the editor. Removing an attribute keeps the values already given.
+          Questions to answer about each outline and keypoint of
+          “{{ label()?.label }}”, in a panel over the image when it is selected
+          (these are also called attributes). Removing a field keeps the answers
+          already given.
         </small>
+        @if (attributes().length) {
+          <div class="attr-row attr-head" aria-hidden="true">
+            <span>Field</span>
+            <span>Answer</span>
+            <span>Options</span>
+            <span></span>
+          </div>
+        }
         @for (attr of attributes(); track $index; let i = $index) {
           <div class="attr-row">
             <input
               pInputText
               pSize="small"
-              placeholder="Name"
-              [attr.aria-label]="'Name of attribute ' + (i + 1)"
+              placeholder="e.g. source"
+              [attr.aria-label]="'Name of field ' + (i + 1)"
               [ngModel]="attr.name"
               (ngModelChange)="patch(i, { name: $event })"
             />
@@ -155,7 +179,7 @@ export function schemaProblem(schema: LabelSchema): string | null {
               (ngModelChange)="patch(i, { kind: $event })"
               size="small"
               appendTo="body"
-              [attr.aria-label]="'Kind of attribute ' + (i + 1)"
+              [attr.aria-label]="'Answer type of field ' + (i + 1)"
             />
             @switch (attr.kind) {
               @case ('choice') {
@@ -186,18 +210,19 @@ export function schemaProblem(schema: LabelSchema): string | null {
                     [inputStyle]="{ width: '5rem' }"
                     ariaLabel="Maximum"
                   />
-                  <label class="inline">
+                  <span class="inline">
                     <p-checkbox
                       [binary]="true"
+                      [inputId]="'whole-' + i"
                       [ngModel]="attr.integer"
                       (ngModelChange)="patch(i, { integer: $event })"
                     />
-                    Whole
-                  </label>
+                    <label [for]="'whole-' + i">Whole numbers</label>
+                  </span>
                 </span>
               }
               @default {
-                <span></span>
+                <span class="none">—</span>
               }
             }
             <p-button
@@ -205,7 +230,7 @@ export function schemaProblem(schema: LabelSchema): string | null {
               [rounded]="true"
               [text]="true"
               severity="danger"
-              [ariaLabel]="'Remove attribute ' + (attr.name || i + 1)"
+              [ariaLabel]="'Remove field ' + (attr.name || i + 1)"
               (onClick)="removeAttribute(i)"
             />
           </div>
@@ -215,19 +240,35 @@ export function schemaProblem(schema: LabelSchema): string | null {
             pInputText
             pSize="small"
             class="options"
-            placeholder="Options, separated by commas"
-            [attr.aria-label]="'Options of attribute ' + (i + 1)"
+            placeholder="e.g. from masks, checked"
+            [attr.aria-label]="'Options of field ' + (i + 1) + ', separated by commas'"
             [ngModel]="attr.options"
             (ngModelChange)="patch(i, { options: $event })"
           />
         </ng-template>
         <p-button
           icon="pi pi-plus"
-          label="Add attribute"
+          label="Add field"
           [text]="true"
           size="small"
           (onClick)="addAttribute()"
         />
+        @if (previewDefs().length) {
+          <div class="preview">
+            <small class="hint">Preview: how the fields look in the editor. Try them; nothing is saved.</small>
+            <div class="preview-card" role="group" aria-label="Preview of the fields">
+              <div class="preview-card__title">
+                <span class="preview-card__dot" [style.background]="label()?.color"></span>
+                {{ label()?.label }}
+              </div>
+              <app-attribute-form
+                [defs]="previewDefs()"
+                [values]="previewValues()"
+                (changed)="tryPreview($event)"
+              />
+            </div>
+          </div>
+        }
       </section>
 
       <section class="block">
@@ -375,9 +416,44 @@ export function schemaProblem(schema: LabelSchema): string | null {
     }
     .attr-row {
       display: grid;
-      grid-template-columns: 10rem 10rem minmax(0, 1fr) auto;
+      grid-template-columns: 10rem 10rem minmax(0, 1fr) 2.5rem;
       gap: 0.4rem;
       align-items: center;
+    }
+    .attr-head {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--p-text-muted-color);
+    }
+    .none {
+      color: var(--p-text-muted-color);
+    }
+    .preview {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      margin-top: 0.25rem;
+    }
+    .preview-card {
+      width: 18rem;
+      max-width: 100%;
+      padding: 0.6rem 0.7rem;
+      border: 1px solid var(--p-content-border-color);
+      border-radius: 8px;
+      background: var(--p-content-hover-background);
+    }
+    .preview-card__title {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      margin-bottom: 0.5rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .preview-card__dot {
+      width: 0.6rem;
+      height: 0.6rem;
+      border-radius: 50%;
     }
     .options {
       width: 100%;
@@ -452,10 +528,22 @@ export class LabelSchemaDialogComponent {
 
   readonly problem = computed(() => schemaProblem(this.schema()));
 
+  /** The fields as the editor would show them: those complete enough to draw,
+   *  each name once. */
+  readonly previewDefs = computed(() => previewable(this.schema().attributes));
+
+  /** Answers tried in the preview; never saved. */
+  readonly previewValues = signal<AttributeValues | undefined>(undefined);
+
+  tryPreview(change: AttributeChange): void {
+    this.previewValues.update((values) => withAttribute(values, change));
+  }
+
   /** Fill the draft from the label, each time the dialog opens. */
   load(): void {
     const label = this.label();
     this.attributes.set((label?.attributes ?? []).map(toDraft));
+    this.previewValues.set(undefined);
     const template = label?.keypoints ?? null;
     this.templateOn.set(template !== null);
     this.points.set(template ? [...template.points] : ['']);

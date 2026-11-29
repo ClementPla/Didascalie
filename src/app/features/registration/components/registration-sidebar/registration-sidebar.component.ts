@@ -4,13 +4,11 @@ import {
   Component,
   computed,
   inject,
-  signal,
   input,
   output
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import { InferenceClientService } from '../../../../services/inference-client.service';
 import { MIN_HOMOGRAPHY_PAIRS } from '../../registration.model';
 import {
   RegistrationStateService,
@@ -21,8 +19,6 @@ import { ButtonModule } from 'primeng/button';
 import { DividerModule } from 'primeng/divider';
 import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
-import { InferencePortDialogComponent } from './inference-port-dialog/inference-port-dialog.component';
-import { ListboxModule } from 'primeng/listbox';
 
 export interface FrameOption {
   id: string;
@@ -40,8 +36,6 @@ export interface FrameOption {
     DividerModule,
     TagModule,
     TooltipModule,
-    InferencePortDialogComponent,
-    ListboxModule,
   ],
   templateUrl: './registration-sidebar.component.html',
   styleUrl: './registration-sidebar.component.scss',
@@ -54,7 +48,6 @@ export class RegistrationSidebarComponent {
   public readonly fitSummary = this.state.fitSummary;
   public readonly framesReady = this.state.framesReady;
   public readonly hoveredPairId = this.state.hoveredPairId;
-  public readonly inference = inject(InferenceClientService);
   public readonly isAwaiting = this.state.isAwaitingMoving;
   public readonly pairCount = this.state.pairCount;
 
@@ -64,31 +57,10 @@ export class RegistrationSidebarComponent {
   public readonly pairsNeeded = computed(() =>
     Math.max(0, MIN_HOMOGRAPHY_PAIRS - this.pairCount()),
   );
-  public readonly prefillTooltip = computed(() => {
-    if (!this.inference.isReady())
-      return 'Configure connection to your Python server';
-    return 'Run your registered function to suggest keypoints';
-  });
-  public readonly statusError = computed(() => {
-    const s = this.inference.status();
-    return s.kind === 'error' ? s.message : '';
-  });
-  public readonly inferenceStatus = this.inference.status;
-  public readonly inferenceReady = this.inference.isReady;
-
-  public readonly existingFunctions = computed(() => {
-    const s = this.inference.status();
-    if (s.kind !== 'connected') return [];
-    return s.registered
-  });
-
   public readonly backClicked = output<void>();
   public readonly frameOptions = input<FrameOption[]>([]);
-  public isPrefilling = signal(false);
   public readonly movingFrameChange = output<string>();
-  public portDialogOpen = signal(false);
   public readonly referenceFrameChange = output<string>();
-  public selectedFunctionName = signal<string | null>(null);
 
   // ── Registration cases (multiple frame pairs per sequence) ────────────────
   public readonly cases = this.state.cases;
@@ -122,19 +94,6 @@ export class RegistrationSidebarComponent {
     if (v) this.referenceFrameChange.emit(v);
   }
 
-  public async onConfigureConnection(
-    host: string,
-    port: number,
-  ): Promise<void> {
-    try {
-      await this.inference.connect(host, port);
-      this.portDialogOpen.set(false);
-      await this.runPrefill();
-    } catch {
-      // The dialog stays open, to retry.
-    }
-  }
-
   public residualColor(pairId: string): string {
     const s = this.fitSummary();
     if (!s || s.maxError === 0) return '#5fb874';
@@ -157,40 +116,5 @@ export class RegistrationSidebarComponent {
 
   public toggleCollapsed(): void {
     this.state.toggleSidebar();
-  }
-
-  private async runPrefill(): Promise<void> {
-    const refId = this.state.referenceFrameId();
-    const movId = this.state.movingFrameId();
-    const refIdNum = Number(refId);
-    const movIdNum = Number(movId);
-    if (!Number.isFinite(refIdNum) || !Number.isFinite(movIdNum)) return;
-    if (refId == null || movId == null) return;
-
-    const registered = this.inference.registered();
-    if (registered.length === 0) return; // ← bail before setting busy
-    const fnName = this.selectedFunctionName() ?? registered[0];
-
-    this.isPrefilling.set(true);
-    try {
-      const newPairs = await this.inference.findKeypoints(
-        fnName,
-        +refId,
-        +movId,
-        this.pairs(),
-      );
-      this.state.applyPrefillPairs(newPairs);
-    } catch (e) {
-      console.error('[prefill] failed:', e);
-    } finally {
-      this.isPrefilling.set(false);
-    }
-  }
-  async onFindKeypointsClick(): Promise<void> {
-    if (!this.inferenceReady()) {
-      this.portDialogOpen.set(true);
-      return;
-    }
-    await this.runPrefill();
   }
 }

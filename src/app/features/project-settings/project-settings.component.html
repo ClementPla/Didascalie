@@ -1,547 +1,729 @@
 <div class="page">
   <header class="page-header">
-    <h1>Project settings</h1>
-    <p class="page-note">
-      Changes are written to the project file as you make them.
-    </p>
+    @if (creating) {
+      <p-button
+        icon="pi pi-arrow-left"
+        severity="secondary"
+        [text]="true"
+        label="Back"
+        (onClick)="goBack()"
+      ></p-button>
+      <h1>New project</h1>
+      <p class="page-note">
+        Nothing is written until you create the project. Everything here can be
+        changed later in the project settings, except the kind of segmentation.
+      </p>
+    } @else {
+      <h1>Project settings</h1>
+      <p class="page-note">Changes are written to the project file as you make them.</p>
+    }
   </header>
 
-  <div class="sections">
-    <p-fieldset legend="Project" class="section-project">
-      <div class="field-stack">
-        <label class="field">
-          <span class="field-label">Name</span>
-          <input
-            #projectName
-            pInputText
-            class="w-full"
-            aria-label="Project name"
-            [value]="config().name"
-            (change)="renameProject(projectName)"
-            (keydown.enter)="projectName.blur()"
-          />
-        </label>
-        <div class="field">
-          <span class="field-label">File</span>
-          <span class="path" [title]="project.projectPath()">{{
-            project.projectPath()
-          }}</span>
-        </div>
-        <small class="hint">
-          Renaming the project does not rename or move its file.
-        </small>
-      </div>
-    </p-fieldset>
-
-    <p-fieldset legend="Images" class="section-images">
-      <div class="field-stack">
-        <div class="field">
-          <span class="field-label">In the project</span>
-          <span>
-            {{ project.framesCount() }} images in
-            {{ project.sequencesCount() }} sequences
-          </span>
-        </div>
-        <div class="field">
-          <span class="field-label">Image folder</span>
-          @if (imageFolder(); as folder) {
-            <span class="path" [title]="folder">{{ folder }}</span>
-            @if (project.imageFolder()?.missing) {
-              <span class="hint">
-                <i class="pi pi-exclamation-triangle"></i>
-                Not found on this computer: images will not load.
+  <div class="layout">
+    <nav class="nav" aria-label="Settings sections">
+      @for (group of navGroups(); track group.title) {
+        <div class="nav-group">
+          <span class="nav-group__title">{{ group.title }}</span>
+          @for (item of group.items; track item.id) {
+            <button
+              type="button"
+              class="nav-item"
+              [class.nav-item--active]="section() === item.id"
+              [attr.aria-current]="section() === item.id ? 'true' : null"
+              (click)="section.set(item.id)"
+            >
+              <i class="pi nav-item__icon" [ngClass]="item.icon" aria-hidden="true"></i>
+              <span class="nav-item__text">
+                <span class="nav-item__title">{{ item.title }}</span>
+                <span class="nav-item__summary">{{ item.summary }}</span>
               </span>
-            }
-            <p-button
-              class="self-start"
-              label="Locate…"
-              icon="pi pi-folder-open"
-              severity="secondary"
-              size="small"
-              [outlined]="true"
-              pTooltip="Choose where this folder is on this computer. The project keeps the paths it already knows, so it still opens on the other computers."
-              (onClick)="project.locateImageFolder()"
-            ></p-button>
-          } @else {
-            <span class="muted">None — every image is stored in the project file</span>
+              @if (item.attention) {
+                <i
+                  class="pi pi-exclamation-circle nav-item__attention"
+                  aria-label="To fill in"
+                ></i>
+              }
+            </button>
           }
         </div>
+      }
+    </nav>
 
-        <h3 class="subhead">Add images</h3>
-        <app-folder-drop-zone
-          [folderPath]="addFolder()"
-          [compact]="!!addFolder()"
-          (folderChange)="onAddFolderChange($event)"
-        ></app-folder-drop-zone>
+    <main class="content">
+      @switch (section()) {
+        <!-- ── General ─────────────────────────────────────────────────── -->
+        @case ('general') {
+          <section class="panel" aria-labelledby="h-general">
+            <header class="panel-head">
+              <div>
+                <h2 id="h-general">General</h2>
+                <p class="panel-desc">The project's name and where its file is.</p>
+              </div>
+            </header>
 
-        @if (addFolder()) {
-          <app-format-toggles [(extensions)]="addExtensions">
-            <div class="input-options">
-              <label class="field flex-1">
-                <span class="field-label">Filename pattern (regex, .* takes any name)</span>
+            <label class="field">
+              <span class="field-label">Name</span>
+              <input
+                #projectName
+                pInputText
+                class="w-full"
+                aria-label="Project name"
+                [value]="config().name"
+                (change)="creating ? renameDraft(projectName) : renameProject(projectName)"
+                (keydown.enter)="projectName.blur()"
+              />
+              @if (!creating) {
+                <small class="hint">Renaming the project does not rename or move its file.</small>
+              }
+            </label>
+            <div class="field">
+              <span class="field-label">File</span>
+              @if (creating) {
+                <div class="row">
+                  @if (savePath(); as path) {
+                    <span class="path flex-1 min-w-0" [title]="path">{{ path }}</span>
+                  } @else {
+                    <span class="muted flex-1">Not chosen yet</span>
+                  }
+                  <p-button
+                    icon="pi pi-folder"
+                    label="Save as…"
+                    size="small"
+                    severity="secondary"
+                    [outlined]="true"
+                    (onClick)="chooseSavePath()"
+                  ></p-button>
+                </div>
+              } @else {
+                <span class="path" [title]="project.projectPath()">{{ project.projectPath() }}</span>
+              }
+            </div>
+            @if (creating) {
+              <label class="field">
+                <span class="field-label">Your name (optional)</span>
                 <input
                   pInputText
                   class="w-full"
-                  aria-label="Filename pattern"
-                  [(ngModel)]="addRegex"
+                  aria-label="Your name"
+                  [(ngModel)]="ownerName"
                 />
+                <small class="hint">
+                  The project's first account, its administrator. Other people
+                  can be given their own accounts later.
+                </small>
               </label>
-              <label
-                class="field"
-                title="Each video is one sequence. 1 keeps every frame, 10 one frame out of ten."
-              >
-                <span class="field-label">Video frame step</span>
-                <input
-                  pInputText
-                  type="number"
-                  min="1"
-                  step="1"
-                  class="video-step"
-                  aria-label="Video frame step"
-                  [(ngModel)]="addVideoFrameStep"
-                />
-              </label>
-            </div>
-          </app-format-toggles>
-
-          <div class="input-options">
-            <app-labelled-switch [(checked)]="addRecursive">
-              Recursive
-            </app-labelled-switch>
-            <app-labelled-switch [(checked)]="addFoldersAsSequences">
-              Folders as sequences
-            </app-labelled-switch>
-            @if (!addFolderIsOutside()) {
-              <app-labelled-switch [(checked)]="addEmbed">
-                Embed in project file
-              </app-labelled-switch>
             }
-          </div>
-
-          @if (addFolderIsOutside()) {
-            <small class="hint">
-              This folder is outside the project's image folder, so its images
-              will be copied into the project file. Videos cannot be: move them
-              into the image folder to add them.
-            </small>
-          } @else {
-            <small class="hint">
-              Images already in the project are left as they are; only new
-              files are added. Videos are added when their format is on, and
-              stay on disk.
-            </small>
-          }
-
-          <div class="actions">
-            @if (adding()) {
-              <app-import-progress
-                class="progress"
-                [progress]="project.importProgress()"
-              ></app-import-progress>
-            }
-            <p-button
-              icon="pi pi-plus"
-              label="Add images"
-              [disabled]="adding() || !addExtensions.length"
-              (onClick)="addImages()"
-            ></p-button>
-          </div>
+          </section>
         }
 
-        @if (lastImport(); as result) {
-          <div class="import-result">
-            <span>
-              {{ result.framesImported }} added
-              @if (result.framesSkipped > 0) {
-                · {{ result.framesSkipped }} already in the project
-              }
-              @if (result.errors.length > 0) {
-                · {{ result.errors.length }} failed
-              }
-            </span>
-            @if (result.errors.length > 0) {
-              <ul class="import-errors">
-                @for (error of result.errors.slice(0, 5); track $index) {
-                  <li>{{ error }}</li>
-                }
-                @if (result.errors.length > 5) {
-                  <li>… and {{ result.errors.length - 5 }} more</li>
-                }
-              </ul>
-            }
-          </div>
-        }
-      </div>
-    </p-fieldset>
+        <!-- ── Images ──────────────────────────────────────────────────── -->
+        @case ('images') {
+          <section class="panel" aria-labelledby="h-images">
+            <header class="panel-head">
+              <div>
+                <h2 id="h-images">Images</h2>
+                <p class="panel-desc">
+                  @if (creating) {
+                    The folder the project's images come from. More can be
+                    added later.
+                  } @else {
+                    {{ project.framesCount() }} images in {{ project.sequencesCount() }} sequences.
+                  }
+                </p>
+              </div>
+            </header>
 
-    <p-fieldset legend="Segmentation labels" class="section-labels">
-      <div class="field-stack">
-        <div class="switch-row">
-          <app-labelled-switch
-            [checked]="config().segmentation_enabled"
-            (checkedChange)="setTaskEnabled('segmentation', $event)"
-          >
-            Segmentation
-          </app-labelled-switch>
-          <p-tag
-            [severity]="config().instance_segmentation_enabled ? 'info' : 'secondary'"
-            [value]="
-              config().instance_segmentation_enabled
-                ? 'Instance segmentation'
-                : 'Semantic segmentation'
-            "
-            pTooltip="Chosen when the project is created. It decides what the mask values mean, so it cannot be changed afterwards."
-            tooltipPosition="bottom"
-          ></p-tag>
-        </div>
-
-        @if (labels().length === 0) {
-          <small class="muted">No labels yet.</small>
-        }
-
-        <div
-          class="label-list"
-          cdkDropList
-          (cdkDropListDropped)="reorderLabels($event)"
-        >
-        @for (label of labels(); track label.id; let i = $index) {
-          <div class="row" cdkDrag cdkDragLockAxis="y">
-            <i
-              class="drag-handle pi pi-bars"
-              cdkDragHandle
-              pTooltip="Drag to reorder"
-              tooltipPosition="left"
-              aria-hidden="true"
-            ></i>
-            <p-colorPicker
-              appendTo="body"
-              [ngModel]="colorOf(label)"
-              (ngModelChange)="draftColor(label, $event)"
-              (onHide)="commitColor(label)"
-              [attr.aria-label]="'Colour of ' + label.label"
-            />
-            <input
-              #labelName
-              pInputText
-              class="flex-1 min-w-0"
-              placeholder="Label name"
-              [attr.aria-label]="'Name of label ' + (i + 1)"
-              [value]="label.label"
-              (change)="renameLabel(label, labelName)"
-              (keydown.enter)="labelName.blur()"
-            />
-            <p-button
-              icon="pi pi-tags"
-              [rounded]="true"
-              [text]="true"
-              [badge]="schemaBadge(label)"
-              [pTooltip]="'Attributes and keypoints: ' + schemaSummary(label)"
-              tooltipPosition="left"
-              [ariaLabel]="'Attributes and keypoints of ' + label.label"
-              [disabled]="busy()"
-              (onClick)="editSchema(label)"
-            ></p-button>
-            <p-button
-              icon="pi pi-trash"
-              [rounded]="true"
-              [text]="true"
-              severity="danger"
-              pTooltip="Delete this label"
-              tooltipPosition="left"
-              [ariaLabel]="'Delete label ' + label.label"
-              [disabled]="busy()"
-              (onClick)="deleteLabel(label)"
-            ></p-button>
-          </div>
-        }
-        </div>
-
-        <p-button
-          class="self-start"
-          icon="pi pi-plus"
-          label="Add label"
-          [text]="true"
-          [disabled]="busy()"
-          (onClick)="addLabel()"
-        ></p-button>
-        <small class="hint">
-          A label's colour is not stored in the masks, so changing it recolours
-          every frame at once. Reordering labels changes their class numbers in
-          future exports. The tag button sets the attributes a label's shapes
-          and keypoints can be given, and its keypoint template.
-        </small>
-        <app-label-schema-dialog
-          [label]="schemaLabel()"
-          [(visible)]="schemaVisible"
-          (saved)="saveSchema($event)"
-        />
-      </div>
-    </p-fieldset>
-
-    <p-fieldset legend="Classification" class="section-classification">
-      <div class="field-stack">
-        <div class="switch-row">
-          <app-labelled-switch
-            [checked]="config().classification_enabled"
-            (checkedChange)="setTaskEnabled('classification', $event)"
-          >
-            Classification
-          </app-labelled-switch>
-          @if (!config().classification_enabled && tasks().length > 0) {
-            <small class="muted">
-              Switched off: the tasks below and their answers are kept, only
-              hidden.
-            </small>
-          }
-        </div>
-
-        @if (tasks().length === 0) {
-          <small class="muted">No classification task yet.</small>
-        }
-
-        <!-- Tracked by position: a name is edited in place, and tracking by it
-             would rebuild the row and drop the focus. -->
-        @for (task of tasks(); track $index; let t = $index) {
-          <div class="task">
-            <div class="row">
-              <input
-                #taskName
-                pInputText
-                class="flex-1 min-w-0 task-name"
-                placeholder="Task name"
-                [attr.aria-label]="'Name of task ' + (t + 1)"
-                [value]="task.name"
-                (change)="renameTask(task, taskName)"
-                (keydown.enter)="taskName.blur()"
-              />
-              <p-tag
-                severity="secondary"
-                [value]="task.multilabel ? 'Several answers' : 'One answer'"
-              ></p-tag>
-              <p-button
-                icon="pi pi-trash"
-                [rounded]="true"
-                [text]="true"
-                severity="danger"
-                pTooltip="Delete this task"
-                tooltipPosition="left"
-                [ariaLabel]="'Delete task ' + task.name"
-                [disabled]="busy()"
-                (onClick)="deleteTask(task)"
-              ></p-button>
-            </div>
-
-            <div class="classes">
-              @for (name of task.classes; track $index; let c = $index) {
+            @if (!creating) {
+            <div class="field">
+              <span class="field-label">Image folder</span>
+              @if (imageFolder(); as folder) {
                 <div class="row">
+                  <span class="path flex-1 min-w-0" [title]="folder">{{ folder }}</span>
+                  <p-button
+                    label="Locate…"
+                    icon="pi pi-folder-open"
+                    severity="secondary"
+                    size="small"
+                    [outlined]="true"
+                    pTooltip="Choose where this folder is on this computer. The project keeps the paths it already knows, so it still opens on the other computers."
+                    (onClick)="project.locateImageFolder()"
+                  ></p-button>
+                </div>
+                @if (project.imageFolder()?.missing) {
+                  <small class="warning">
+                    <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+                    Not found on this computer: images will not load.
+                  </small>
+                }
+              } @else {
+                <span class="muted">None: every image is stored in the project file.</span>
+              }
+            </div>
+
+            <h3 class="subhead">Add images</h3>
+            }
+            <app-folder-drop-zone
+              [folderPath]="addFolder()"
+              [compact]="!!addFolder()"
+              (folderChange)="onAddFolderChange($event)"
+            ></app-folder-drop-zone>
+
+            @if (addFolder()) {
+              <app-format-toggles [(extensions)]="addExtensions">
+                <div class="input-options">
+                  <label class="field flex-1">
+                    <span class="field-label">Filename pattern (regex, .* takes any name)</span>
+                    <input
+                      pInputText
+                      class="w-full"
+                      aria-label="Filename pattern"
+                      [(ngModel)]="addRegex"
+                    />
+                  </label>
+                  <label
+                    class="field"
+                    title="Each video is one sequence. 1 keeps every frame, 10 one frame out of ten."
+                  >
+                    <span class="field-label">Video frame step</span>
+                    <input
+                      pInputText
+                      type="number"
+                      min="1"
+                      step="1"
+                      class="video-step"
+                      aria-label="Video frame step"
+                      [(ngModel)]="addVideoFrameStep"
+                    />
+                  </label>
+                </div>
+              </app-format-toggles>
+
+              <div class="input-options">
+                <app-labelled-switch [(checked)]="addRecursive">Recursive</app-labelled-switch>
+                <app-labelled-switch [(checked)]="addFoldersAsSequences">
+                  Folders as sequences
+                </app-labelled-switch>
+                @if (!addFolderIsOutside()) {
+                  <app-labelled-switch [(checked)]="addEmbed">
+                    Embed in project file
+                  </app-labelled-switch>
+                }
+              </div>
+
+              @if (creating) {
+                <small class="hint">
+                  With <strong>Embed in project file</strong>, the images are
+                  copied into the project, which then works without the folder.
+                  Otherwise the project refers to them where they are.
+                </small>
+              } @else if (addFolderIsOutside()) {
+                <small class="hint">
+                  This folder is outside the project's image folder, so its images
+                  will be copied into the project file. Videos cannot be: move them
+                  into the image folder to add them.
+                </small>
+              } @else {
+                <small class="hint">
+                  Images already in the project are left as they are; only new
+                  files are added. Videos are added when their format is on, and
+                  stay on disk.
+                </small>
+              }
+
+              @if (!creating) {
+              <div class="actions">
+                @if (adding()) {
+                  <app-import-progress
+                    class="progress"
+                    [progress]="project.importProgress()"
+                  ></app-import-progress>
+                }
+                <p-button
+                  icon="pi pi-plus"
+                  label="Add images"
+                  [disabled]="adding() || !addExtensions.length"
+                  (onClick)="addImages()"
+                ></p-button>
+              </div>
+              }
+            }
+
+            @if (lastImport(); as result) {
+              <div class="import-result">
+                <span>
+                  {{ result.framesImported }} added
+                  @if (result.framesSkipped > 0) {
+                    · {{ result.framesSkipped }} already in the project
+                  }
+                  @if (result.errors.length > 0) {
+                    · {{ result.errors.length }} failed
+                  }
+                </span>
+                @if (result.errors.length > 0) {
+                  <ul class="import-errors">
+                    @for (error of result.errors.slice(0, 5); track $index) {
+                      <li>{{ error }}</li>
+                    }
+                    @if (result.errors.length > 5) {
+                      <li>… and {{ result.errors.length - 5 }} more</li>
+                    }
+                  </ul>
+                }
+              </div>
+            }
+          </section>
+        }
+
+        <!-- ── Segmentation ────────────────────────────────────────────── -->
+        @case ('segmentation') {
+          <section class="panel" aria-labelledby="h-segmentation">
+            <header class="panel-head">
+              <div>
+                <h2 id="h-segmentation">Segmentation</h2>
+                <p class="panel-desc">
+                  Labels painted as masks or drawn as outlines and keypoints on
+                  the image.
+                </p>
+              </div>
+              <app-labelled-switch
+                [checked]="config().segmentation_enabled"
+                (checkedChange)="setTaskEnabled('segmentation', $event)"
+              >
+                {{ config().segmentation_enabled ? 'On' : 'Off' }}
+              </app-labelled-switch>
+            </header>
+
+            <div class="field">
+              <span class="field-label">Kind</span>
+              @if (creating) {
+                <p-selectbutton
+                  [options]="segmentationKinds"
+                  optionLabel="label"
+                  optionValue="value"
+                  [allowEmpty]="false"
+                  [ngModel]="config().instance_segmentation_enabled"
+                  (ngModelChange)="setInstanceSegmentation($event)"
+                  ariaLabelledBy="h-segmentation"
+                  size="small"
+                />
+              }
+              <span>
+                {{
+                  config().instance_segmentation_enabled
+                    ? 'Instance: each object of a label is numbered on its own.'
+                    : 'Semantic: one mask per label, objects are not told apart.'
+                }}
+              </span>
+              <small class="hint">
+                @if (creating) {
+                  It decides what the mask values mean, so it cannot be changed
+                  once the project is created.
+                } @else {
+                  Chosen when the project was created. It decides what the mask
+                  values mean, so it cannot be changed.
+                }
+              </small>
+            </div>
+
+            <div class="list-head">
+              <h3 class="subhead subhead--flat">Labels</h3>
+              <small class="hint">
+                Drag to reorder, which changes their class numbers in future
+                exports. Changing a colour recolours every frame. The
+                <i class="pi pi-tags" aria-label="tag"></i> button sets the
+                fields and keypoints of a label.
+              </small>
+            </div>
+
+            @if (labels().length === 0) {
+              <small class="muted">No labels yet.</small>
+            }
+
+            <div class="item-list" cdkDropList (cdkDropListDropped)="reorderLabels($event)">
+              @for (label of labels(); track label.id; let i = $index) {
+                <div class="item row" cdkDrag cdkDragLockAxis="y">
+                  <i
+                    class="drag-handle pi pi-bars"
+                    cdkDragHandle
+                    pTooltip="Drag to reorder"
+                    tooltipPosition="left"
+                    aria-hidden="true"
+                  ></i>
+                  <p-colorPicker
+                    appendTo="body"
+                    [ngModel]="colorOf(label)"
+                    (ngModelChange)="draftColor(label, $event)"
+                    (onHide)="commitColor(label)"
+                    [attr.aria-label]="'Colour of ' + label.label"
+                  />
                   <input
-                    #className
+                    #labelName
                     pInputText
                     class="flex-1 min-w-0"
-                    placeholder="Class name"
-                    [attr.aria-label]="'Name of class ' + (c + 1) + ' of ' + task.name"
-                    [value]="name"
-                    (change)="renameClass(task, name, className)"
-                    (keydown.enter)="className.blur()"
+                    placeholder="Label name"
+                    [attr.aria-label]="'Name of label ' + (i + 1)"
+                    [value]="label.label"
+                    (change)="renameLabel(label, labelName)"
+                    (keydown.enter)="labelName.blur()"
                   />
+                  @if (schemaBadge(label)) {
+                    <span class="item-meta">{{ schemaSummary(label) }}</span>
+                  }
                   <p-button
-                    icon="pi pi-times"
+                    icon="pi pi-tags"
+                    [rounded]="true"
+                    [text]="true"
+                    pTooltip="Fields and keypoints"
+                    tooltipPosition="left"
+                    [ariaLabel]="'Fields and keypoints of ' + label.label"
+                    [disabled]="busy()"
+                    (onClick)="editSchema(label)"
+                  ></p-button>
+                  <p-button
+                    icon="pi pi-trash"
                     [rounded]="true"
                     [text]="true"
                     severity="danger"
-                    [ariaLabel]="'Delete class ' + name"
+                    pTooltip="Delete this label"
+                    tooltipPosition="left"
+                    [ariaLabel]="'Delete label ' + label.label"
                     [disabled]="busy()"
-                    (onClick)="deleteClass(task, name)"
+                    (onClick)="deleteLabel(label)"
                   ></p-button>
                 </div>
               }
-              <p-button
-                class="self-start"
-                icon="pi pi-plus"
-                label="Add class"
-                size="small"
-                [text]="true"
-                [disabled]="busy()"
-                (onClick)="addClass(task)"
-              ></p-button>
             </div>
-          </div>
-        }
 
-        <div class="actions actions--start">
-          <p-button
-            icon="pi pi-plus"
-            label="Add task (one answer)"
-            severity="secondary"
-            [disabled]="busy()"
-            (onClick)="addMulticlassTask()"
-          ></p-button>
-          @if (!hasMultilabelTask()) {
             <p-button
+              class="self-start"
               icon="pi pi-plus"
-              label="Add task (several answers)"
-              severity="secondary"
-              [disabled]="busy()"
-              (onClick)="addMultilabelTask()"
-            ></p-button>
-          }
-        </div>
-      </div>
-    </p-fieldset>
-
-    <p-fieldset legend="Text descriptions" class="section-text">
-      <div class="field-stack">
-        <div class="switch-row">
-          <app-labelled-switch
-            [checked]="config().text_description_enabled"
-            (checkedChange)="setTaskEnabled('textDescription', $event)"
-          >
-            Text descriptions
-          </app-labelled-switch>
-          @if (!config().text_description_enabled && textFields().length > 0) {
-            <small class="muted">
-              Switched off: the fields below and their text are kept, only
-              hidden.
-            </small>
-          }
-        </div>
-
-        @if (textFields().length === 0) {
-          <small class="muted">No text field yet.</small>
-        }
-
-        @for (name of textFields(); track $index; let f = $index) {
-          <div class="row">
-            <input
-              #fieldName
-              pInputText
-              class="flex-1 min-w-0"
-              placeholder="Field name"
-              [attr.aria-label]="'Name of text field ' + (f + 1)"
-              [value]="name"
-              (change)="renameTextField(name, fieldName)"
-              (keydown.enter)="fieldName.blur()"
-            />
-            <p-button
-              icon="pi pi-trash"
-              [rounded]="true"
+              label="Add label"
               [text]="true"
-              severity="danger"
-              [ariaLabel]="'Delete text field ' + name"
               [disabled]="busy()"
-              (onClick)="deleteTextField(name)"
+              (onClick)="addLabel()"
             ></p-button>
-          </div>
+          </section>
         }
 
-        <p-button
-          class="self-start"
-          icon="pi pi-plus"
-          label="Add text field"
-          [text]="true"
-          [disabled]="busy()"
-          (onClick)="addTextField()"
-        ></p-button>
-      </div>
-    </p-fieldset>
+        <!-- ── Classification ──────────────────────────────────────────── -->
+        @case ('classification') {
+          <section class="panel" aria-labelledby="h-classification">
+            <header class="panel-head">
+              <div>
+                <h2 id="h-classification">Classification</h2>
+                <p class="panel-desc">
+                  Classes given to a whole frame. A task takes one answer, or
+                  several for the one multi-answer task a project can have.
+                </p>
+              </div>
+              <app-labelled-switch
+                [checked]="config().classification_enabled"
+                (checkedChange)="setTaskEnabled('classification', $event)"
+              >
+                {{ config().classification_enabled ? 'On' : 'Off' }}
+              </app-labelled-switch>
+            </header>
 
-    <p-fieldset legend="Regression" class="section-regression">
-      <div class="field-stack">
-        <div class="switch-row">
-          <app-labelled-switch
-            [checked]="!!config().regression_enabled"
-            (checkedChange)="setTaskEnabled('regression', $event)"
-          >
-            Regression values
-          </app-labelled-switch>
-          @if (!config().regression_enabled && regressionTasks().length > 0) {
-            <small class="muted">
-              Switched off: the values below and what was entered are kept,
-              only hidden.
-            </small>
-          }
-        </div>
+            @if (!config().classification_enabled && tasks().length > 0) {
+              <small class="notice">
+                Switched off: the tasks below and their answers are kept, only hidden.
+              </small>
+            }
+            @if (tasks().length === 0) {
+              <small class="muted">No classification task yet.</small>
+            }
 
-        @if (regressionTasks().length === 0) {
-          <small class="muted">No regression value yet.</small>
-        } @else {
-          <small class="hint">
-            A value with both a minimum and a maximum is set with a slider.
-            Changing a range keeps the values already entered.
-          </small>
-        }
+            <!-- Tracked by position: a name is edited in place, and tracking by it
+                 would rebuild the row and drop the focus. -->
+            @for (task of tasks(); track $index; let t = $index) {
+              <div class="card">
+                <div class="row">
+                  <input
+                    #taskName
+                    pInputText
+                    class="flex-1 min-w-0 task-name"
+                    placeholder="Task name"
+                    [attr.aria-label]="'Name of task ' + (t + 1)"
+                    [value]="task.name"
+                    (change)="renameTask(task, taskName)"
+                    (keydown.enter)="taskName.blur()"
+                  />
+                  <p-tag
+                    severity="secondary"
+                    [value]="task.multilabel ? 'Several answers' : 'One answer'"
+                  ></p-tag>
+                  <p-button
+                    icon="pi pi-trash"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="danger"
+                    pTooltip="Delete this task"
+                    tooltipPosition="left"
+                    [ariaLabel]="'Delete task ' + task.name"
+                    [disabled]="busy()"
+                    (onClick)="deleteTask(task)"
+                  ></p-button>
+                </div>
 
-        @for (task of regressionTasks(); track $index; let r = $index) {
-          <div class="task">
-            <div class="row">
-              <input
-                #regressionName
-                pInputText
-                class="flex-1 min-w-0 task-name"
-                placeholder="Value name"
-                [attr.aria-label]="'Name of regression value ' + (r + 1)"
-                [value]="task.name"
-                (change)="renameRegressionTask(task, regressionName)"
-                (keydown.enter)="regressionName.blur()"
-              />
+                <div class="classes">
+                  @for (name of task.classes; track $index; let c = $index) {
+                    <div class="row">
+                      <input
+                        #className
+                        pInputText
+                        class="flex-1 min-w-0"
+                        placeholder="Class name"
+                        [attr.aria-label]="'Name of class ' + (c + 1) + ' of ' + task.name"
+                        [value]="name"
+                        (change)="renameClass(task, name, className)"
+                        (keydown.enter)="className.blur()"
+                      />
+                      <p-button
+                        icon="pi pi-times"
+                        [rounded]="true"
+                        [text]="true"
+                        severity="danger"
+                        [ariaLabel]="'Delete class ' + name"
+                        [disabled]="busy()"
+                        (onClick)="deleteClass(task, name)"
+                      ></p-button>
+                    </div>
+                  }
+                  <p-button
+                    class="self-start"
+                    icon="pi pi-plus"
+                    label="Add class"
+                    size="small"
+                    [text]="true"
+                    [disabled]="busy()"
+                    (onClick)="addClass(task)"
+                  ></p-button>
+                </div>
+              </div>
+            }
+
+            <div class="actions actions--start">
               <p-button
-                icon="pi pi-trash"
-                [rounded]="true"
+                icon="pi pi-plus"
+                label="Add task (one answer)"
                 [text]="true"
-                severity="danger"
-                [ariaLabel]="'Delete regression value ' + task.name"
                 [disabled]="busy()"
-                (onClick)="deleteRegressionTask(task)"
+                (onClick)="addMulticlassTask()"
               ></p-button>
+              @if (!hasMultilabelTask()) {
+                <p-button
+                  icon="pi pi-plus"
+                  label="Add task (several answers)"
+                  [text]="true"
+                  [disabled]="busy()"
+                  (onClick)="addMultilabelTask()"
+                ></p-button>
+              }
             </div>
-            <div class="row regression-range">
-              <p-select
-                [options]="regressionTypes"
-                [ngModel]="task.dtype"
-                (onChange)="setRegressionType(task, $event.value)"
-                [ariaLabel]="'Type of ' + task.name"
-                size="small"
-              />
-              <input
-                #regressionMin
-                pInputText
-                type="number"
-                step="any"
-                class="flex-1 min-w-0"
-                placeholder="Minimum (none)"
-                [attr.aria-label]="'Minimum of ' + task.name"
-                [value]="task.min ?? ''"
-                (change)="setRegressionBound(task, 'min', regressionMin)"
-                (keydown.enter)="regressionMin.blur()"
-              />
-              <input
-                #regressionMax
-                pInputText
-                type="number"
-                step="any"
-                class="flex-1 min-w-0"
-                placeholder="Maximum (none)"
-                [attr.aria-label]="'Maximum of ' + task.name"
-                [value]="task.max ?? ''"
-                (change)="setRegressionBound(task, 'max', regressionMax)"
-                (keydown.enter)="regressionMax.blur()"
-              />
-            </div>
-          </div>
+          </section>
         }
 
-        <p-button
-          class="self-start"
-          icon="pi pi-plus"
-          label="Add regression value"
-          [text]="true"
-          [disabled]="busy()"
-          (onClick)="addRegressionTask()"
-        ></p-button>
-      </div>
-    </p-fieldset>
+        <!-- ── Regression ──────────────────────────────────────────────── -->
+        @case ('regression') {
+          <section class="panel" aria-labelledby="h-regression">
+            <header class="panel-head">
+              <div>
+                <h2 id="h-regression">Regression</h2>
+                <p class="panel-desc">
+                  Numbers given to a whole frame, such as a score or a count. A
+                  value with both a minimum and a maximum is set with a slider.
+                </p>
+              </div>
+              <app-labelled-switch
+                [checked]="!!config().regression_enabled"
+                (checkedChange)="setTaskEnabled('regression', $event)"
+              >
+                {{ config().regression_enabled ? 'On' : 'Off' }}
+              </app-labelled-switch>
+            </header>
+
+            @if (!config().regression_enabled && regressionTasks().length > 0) {
+              <small class="notice">
+                Switched off: the values below and what was entered are kept, only hidden.
+              </small>
+            }
+            @if (regressionTasks().length === 0) {
+              <small class="muted">No regression value yet.</small>
+            }
+
+            @for (task of regressionTasks(); track $index; let r = $index) {
+              <div class="card">
+                <div class="row">
+                  <input
+                    #regressionName
+                    pInputText
+                    class="flex-1 min-w-0 task-name"
+                    placeholder="Value name"
+                    [attr.aria-label]="'Name of regression value ' + (r + 1)"
+                    [value]="task.name"
+                    (change)="renameRegressionTask(task, regressionName)"
+                    (keydown.enter)="regressionName.blur()"
+                  />
+                  <p-button
+                    icon="pi pi-trash"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="danger"
+                    [ariaLabel]="'Delete regression value ' + task.name"
+                    [disabled]="busy()"
+                    (onClick)="deleteRegressionTask(task)"
+                  ></p-button>
+                </div>
+                <div class="range">
+                  <div class="field">
+                    <span class="field-label">Number type</span>
+                    <p-select
+                      [options]="regressionTypes"
+                      [ngModel]="task.dtype"
+                      (onChange)="setRegressionType(task, $event.value)"
+                      [ariaLabel]="'Type of ' + task.name"
+                      size="small"
+                    />
+                  </div>
+                  <label class="field">
+                    <span class="field-label">Minimum</span>
+                    <input
+                      #regressionMin
+                      pInputText
+                      pSize="small"
+                      type="number"
+                      step="any"
+                      placeholder="None"
+                      [attr.aria-label]="'Minimum of ' + task.name"
+                      [value]="task.min ?? ''"
+                      (change)="setRegressionBound(task, 'min', regressionMin)"
+                      (keydown.enter)="regressionMin.blur()"
+                    />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Maximum</span>
+                    <input
+                      #regressionMax
+                      pInputText
+                      pSize="small"
+                      type="number"
+                      step="any"
+                      placeholder="None"
+                      [attr.aria-label]="'Maximum of ' + task.name"
+                      [value]="task.max ?? ''"
+                      (change)="setRegressionBound(task, 'max', regressionMax)"
+                      (keydown.enter)="regressionMax.blur()"
+                    />
+                  </label>
+                </div>
+              </div>
+            }
+            @if (regressionTasks().length > 0) {
+              <small class="hint">Changing a range keeps the values already entered.</small>
+            }
+
+            <p-button
+              class="self-start"
+              icon="pi pi-plus"
+              label="Add regression value"
+              [text]="true"
+              [disabled]="busy()"
+              (onClick)="addRegressionTask()"
+            ></p-button>
+          </section>
+        }
+
+        <!-- ── Text descriptions ───────────────────────────────────────── -->
+        @case ('text') {
+          <section class="panel" aria-labelledby="h-text">
+            <header class="panel-head">
+              <div>
+                <h2 id="h-text">Text descriptions</h2>
+                <p class="panel-desc">Free text written about a whole frame, one box per field.</p>
+              </div>
+              <app-labelled-switch
+                [checked]="config().text_description_enabled"
+                (checkedChange)="setTaskEnabled('textDescription', $event)"
+              >
+                {{ config().text_description_enabled ? 'On' : 'Off' }}
+              </app-labelled-switch>
+            </header>
+
+            @if (!config().text_description_enabled && textFields().length > 0) {
+              <small class="notice">
+                Switched off: the fields below and their text are kept, only hidden.
+              </small>
+            }
+            @if (textFields().length === 0) {
+              <small class="muted">No text field yet.</small>
+            }
+
+            <div class="item-list">
+              @for (name of textFields(); track $index; let f = $index) {
+                <div class="item row">
+                  <input
+                    #fieldName
+                    pInputText
+                    class="flex-1 min-w-0"
+                    placeholder="Field name"
+                    [attr.aria-label]="'Name of text field ' + (f + 1)"
+                    [value]="name"
+                    (change)="renameTextField(name, fieldName)"
+                    (keydown.enter)="fieldName.blur()"
+                  />
+                  <p-button
+                    icon="pi pi-trash"
+                    [rounded]="true"
+                    [text]="true"
+                    severity="danger"
+                    [ariaLabel]="'Delete text field ' + name"
+                    [disabled]="busy()"
+                    (onClick)="deleteTextField(name)"
+                  ></p-button>
+                </div>
+              }
+            </div>
+
+            <p-button
+              class="self-start"
+              icon="pi pi-plus"
+              label="Add text field"
+              [text]="true"
+              [disabled]="busy()"
+              (onClick)="addTextField()"
+            ></p-button>
+          </section>
+        }
+      }
+    </main>
   </div>
+
+  @if (creating) {
+    <footer class="create-bar">
+      @if (creatingProject()) {
+        <app-import-progress
+          class="progress"
+          [progress]="project.importProgress()"
+        ></app-import-progress>
+      } @else if (missing().length) {
+        <small class="muted">Still needed: {{ missing().join(', ') }}.</small>
+      }
+      <p-button
+        label="Create project"
+        icon="pi pi-arrow-right"
+        iconPos="right"
+        [disabled]="missing().length > 0 || creatingProject() || !addExtensions.length"
+        (onClick)="createProject()"
+      ></p-button>
+    </footer>
+  }
 </div>
+
+<app-label-schema-dialog
+  [label]="schemaLabel()"
+  [(visible)]="schemaVisible"
+  (saved)="saveSchema($event)"
+/>
 
 <!-- Shown only for a deletion that would erase annotations. -->
 <p-dialog

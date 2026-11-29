@@ -161,11 +161,12 @@ export class ProjectService {
 
   /**
    * Create a project, replacing whatever was open. The draft is captured before
-   * `close()`, which resets the labels the form just defined, then merged over
-   * the defaults.
+   * `close()`, which resets the labels, then merged over the defaults.
    */
-  async create(path: string): Promise<void> {
-    const draft = { ...this._config(), ...this.labelService.getDefinitions() };
+  async create(path: string, complete?: ProjectConfig): Promise<void> {
+    // A complete configuration (from the project page's draft) is taken as
+    // it is; otherwise the labels come from `LabelsService`.
+    const draft = complete ?? { ...this._config(), ...this.labelService.getDefinitions() };
 
     await this.close();
 

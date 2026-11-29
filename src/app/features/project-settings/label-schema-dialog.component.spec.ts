@@ -1,4 +1,4 @@
-import { schemaProblem } from './label-schema-dialog.component';
+import { previewable, schemaProblem } from './label-schema-dialog.component';
 import { withAttribute } from '../../core/attributes';
 
 describe('schemaProblem', () => {
@@ -36,5 +36,18 @@ describe('withAttribute', () => {
     expect(withAttribute({ a: 1 }, { name: 'a', value: 2 })).toEqual({ a: 2 });
     expect(withAttribute({ a: 1, b: true }, { name: 'a', value: null })).toEqual({ b: true });
     expect(withAttribute({ a: 1 }, { name: 'a', value: null })).toBeUndefined();
+  });
+});
+
+describe('previewable', () => {
+  it('draws the fields complete enough to show, each name once', () => {
+    const shown = previewable([
+      { name: '', kind: 'text' },
+      { name: 'source', kind: 'choice', options: ['from masks', 'checked'] },
+      { name: 'grade', kind: 'choice' },
+      { name: 'source', kind: 'bool' },
+      { name: 'note', kind: 'text' },
+    ]);
+    expect(shown.map((d) => d.name)).toEqual(['source', 'note']);
   });
 });

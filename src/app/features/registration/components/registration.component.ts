@@ -37,6 +37,7 @@ import {
   RegistrationSidebarComponent,
   FrameOption,
 } from './registration-sidebar/registration-sidebar.component';
+import { RegistrationPythonComponent } from './registration-python/registration-python.component';
 import { emitTo, listen, UnlistenFn } from '@tauri-apps/api/event';
 
 @Component({
@@ -49,6 +50,7 @@ import { emitTo, listen, UnlistenFn } from '@tauri-apps/api/event';
     CompositeViewportComponent,
     RegistrationToolbarComponent,
     RegistrationSidebarComponent,
+    RegistrationPythonComponent,
   ],
   templateUrl: './registration.component.html',
   styleUrl: './registration.component.scss',

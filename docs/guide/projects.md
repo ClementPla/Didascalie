@@ -161,15 +161,17 @@ Renaming or recolouring a label does not change the masks.
 
 ### Attributes and keypoint templates
 
-In the project settings, the tag button of a label opens what its objects can
-carry:
+In the **Segmentation** section of the project settings, the tag button of a
+label opens what its objects can carry:
 
-- **Attributes**: values each vector shape and keypoint of the label can be
-  given in the editor (see [Attributes](annotating.md#attributes)). An
-  attribute has a name and a kind: a choice of one option, a choice of several,
-  a number with an optional minimum, maximum and "whole" switch, yes or no, or
-  text. Removing an attribute keeps the values already given; adding it back
-  shows them again.
+- **Fields** (attributes): questions to answer about each outline and keypoint
+  of the label, in the editor (see [Attributes](annotating.md#attributes)).
+  Each field has a name, an answer type (**Pick one**, **Pick several**,
+  **Yes / no**, **Number** with an optional minimum, maximum and **Whole
+  numbers**, or **Text**) and, for the two pick types, its options separated by
+  commas. A preview under the list shows the fields as the editor will, and can
+  be tried without saving anything. Removing a field keeps the answers already
+  given; adding it back shows them again.
 - **Keypoint template**: the named points the label's
   [keypoints](annotating.md#keypoints) are placed as, in order, and the edges
   drawn between them. **Join in order** links each point to the next. Without a
@@ -188,6 +190,19 @@ counts shown before a deletion cover all accounts.
 There is no Save button: each change is written to the project file as you make
 it.
 
+The page lists its sections on the left: **General** (name and file) and
+**Images** for the project, then **Segmentation**, **Classification**,
+**Regression** and **Text descriptions** for what is annotated. Each entry says
+what its section holds, such as "3 labels" or "Off · 2 tasks"; click it to
+show the section. Each kind of annotation has its own on/off switch at the top
+of its section.
+
+**New project**, on the home page, is the same page. It also asks where to save
+the file, the image folder and, optionally, your name for the first account.
+Nothing is written until **Create project**, and the bar at the bottom says what
+is still missing. The kind of segmentation, semantic or instance, is chosen
+there and cannot be changed afterwards.
+
 | You can | What happens to the annotations |
 | --- | --- |
 | Rename the project | Nothing. The file keeps its name and place. |
@@ -195,7 +210,7 @@ it.
 | Change a label's colour | Every frame shows the new colour. |
 | Add a label, task, class or text field | Nothing. |
 | Reorder labels (drag the handle) | Nothing, but labels get new class numbers in later exports. |
-| Switch segmentation, classification or text off | They are hidden, not deleted. Switch it back on to get them back. |
+| Switch segmentation, classification, regression or text off | They are hidden, not deleted. Switch it back on to get them back. |
 | Delete a label | Its masks and shapes are erased on every frame. |
 | Delete a task or a class | The answers given with it are erased. |
 | Delete a text field | The text written in it is erased. |
