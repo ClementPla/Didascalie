@@ -302,7 +302,9 @@ pub fn footprint(conn: &Connection, user_id: i64) -> Result<UserFootprint> {
             "SELECT COUNT(*) FROM (
                  SELECT frame_id FROM main.annotations WHERE user_id = ?1
                  UNION
-                 SELECT frame_id FROM main.vector_annotations WHERE user_id = ?1)",
+                 SELECT frame_id FROM main.vector_annotations WHERE user_id = ?1
+                 UNION
+                 SELECT frame_id FROM main.keypoint_annotations WHERE user_id = ?1)",
         )?,
         classified_frames: count(
             "SELECT COUNT(DISTINCT frame_id) FROM main.classifications WHERE user_id = ?1",

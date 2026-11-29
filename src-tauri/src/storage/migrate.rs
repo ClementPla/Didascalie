@@ -7,7 +7,7 @@ use crate::utils::error::Result;
 
 /// On-disk schema version. Bump it with the schema, and add an arm to
 /// `run_migrations`.
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 9;
 
 /// v1 -> v2: vector annotations. A no-op on a fresh database.
 const MIGRATION_V2: &str = r#"
@@ -49,8 +49,9 @@ const V3_PER_USER_TABLES: &[(&str, &str)] = &[
     ("classifications", "id, frame_id, task_name, selected_classes, is_multilabel, modified_at"),
     ("text_descriptions", "id, frame_id, label_name, content, modified_at"),
     // Newer than v3, but the Python library creates projects in the v3 layout
-    // and adds this table to them without `user_id`.
+    // and adds these tables to them without `user_id`.
     ("regressions", "id, frame_id, task_name, value, modified_at"),
+    ("keypoint_annotations", "id, frame_id, label_id, sets, modified_at"),
 ];
 
 /// SQLite's `user_version` (0 on a fresh or unversioned database).
@@ -145,6 +146,15 @@ pub(super) fn run_migrations(conn: &Connection) -> Result<()> {
     // the next time they rewrote it.
     if v < 8 {
         v = 8;
+    }
+
+    // v8 -> v9: label attributes and keypoint templates in the config's
+    // `segmentation_labels`, attribute values on vector shapes, and keypoints
+    // in `keypoint_annotations` (created by the baseline above). The bump makes
+    // older builds refuse a project whose label definitions they would drop the
+    // next time they rewrote the config.
+    if v < 9 {
+        v = 9;
     }
 
     // PRAGMA takes no bound parameters.
@@ -444,6 +454,33 @@ mod tests {
         )
         .unwrap();
         assert_eq!(n(&conn, "SELECT COUNT(*) FROM regressions"), 2);
+    }
+
+    /// Keypoints too: the Python library writes them into a v3 project.
+    #[test]
+    fn keypoints_of_a_project_without_accounts_go_to_the_first_one() {
+        let conn = v3_project();
+        conn.execute_batch(
+            "CREATE TABLE keypoint_annotations (id INTEGER PRIMARY KEY,
+                 frame_id INTEGER NOT NULL REFERENCES frames(id) ON DELETE CASCADE,
+                 label_id INTEGER NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+                 sets JSON NOT NULL, modified_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                 UNIQUE(frame_id, label_id));
+             CREATE INDEX idx_keypoint_annotations_frame ON keypoint_annotations(frame_id);
+             INSERT INTO keypoint_annotations (frame_id, label_id, sets) VALUES (1, 1, '[]');",
+        )
+        .unwrap();
+
+        run_migrations(&conn).unwrap();
+
+        let user: i64 = conn
+            .query_row("SELECT user_id FROM keypoint_annotations", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(user, DEFAULT_USER_ID);
+        assert_eq!(
+            n(&conn, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'idx_keypoint_annotations_frame'"),
+            1
+        );
     }
 
     #[test]

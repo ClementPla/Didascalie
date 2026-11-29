@@ -265,5 +265,27 @@
         </button>
       </div>
     }
+
+    @if (keypointHint(); as hint) {
+      <div class="canvas-chips canvas-chips--shape z-40" role="status">
+        <span class="material-symbols-outlined kp-hint-icon" aria-hidden="true">scatter_plot</span>
+        <span class="kp-hint">{{ hint }}</span>
+      </div>
+    }
+
+    <!-- The attributes of the selected object's label. -->
+    @if (attributePanel(); as panel) {
+      <div class="canvas-attrs z-40" role="group" aria-label="Attributes">
+        <div class="canvas-attrs__title">
+          <span class="shape-label__dot" [style.background]="panel.color"></span>
+          {{ panel.title }}
+        </div>
+        <app-attribute-form
+          [defs]="panel.defs"
+          [values]="panel.values"
+          (changed)="onAttribute($event)"
+        />
+      </div>
+    }
   </div>
 </div>

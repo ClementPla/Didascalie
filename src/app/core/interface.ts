@@ -1,9 +1,16 @@
+import type { AttributeDef } from '../lib/generated/AttributeDef';
+import type { KeypointTemplate } from '../lib/generated/KeypointTemplate';
+
 export interface SegLabel {
   id: number;
   label: string;
   color: string;
   isVisible: boolean;
   shades: string[] | null;
+  /** What the label's shapes and keypoints can be given. */
+  attributes?: AttributeDef[];
+  /** Named points its keypoints are placed as; absent for free points. */
+  keypoints?: KeypointTemplate | null;
 }
 
 export const CombinedLabel = {

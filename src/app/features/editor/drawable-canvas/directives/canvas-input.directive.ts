@@ -5,6 +5,7 @@ import { ZoomPanService } from '../service/zoom-pan.service';
 import { EditorService } from '../../services/editor.service';
 import { DrawService } from '../service/draw.service';
 import { VectorEditorService } from '../service/vector-editor.service';
+import { KeypointEditorService } from '../service/keypoint-editor.service';
 import { ConvertService } from '../service/convert.service';
 import { Point2D } from '../interface';
 
@@ -17,6 +18,7 @@ export class CanvasInputDirective {
   private editorService = inject(EditorService);
   private drawService = inject(DrawService);
   private vectorEditor = inject(VectorEditorService);
+  private keypointEditor = inject(KeypointEditorService);
   private convertService = inject(ConvertService);
 
   /** What a press may do: everything (`editor`), the raster tools only
@@ -165,6 +167,7 @@ export class CanvasInputDirective {
     if (
       this.scope() === 'editor' &&
       (this.editorService.isVectorTool() ||
+        this.editorService.isKeypointTool() ||
         this.editorService.isVectorizeTool() ||
         this.editorService.isSkeletonizeTool())
     ) {
@@ -332,6 +335,7 @@ export class CanvasInputDirective {
     if (
       this.scope() !== 'editor' &&
       (this.editorService.isVectorTool() ||
+        this.editorService.isKeypointTool() ||
         this.editorService.isVectorizeTool() ||
         this.editorService.isSkeletonizeTool())
     ) {
@@ -344,6 +348,13 @@ export class CanvasInputDirective {
           this.zoomPanService.getImageCoordinatesRaw(event),
           { shift: event.shiftKey, toggle: event.ctrlKey || event.metaKey },
         );
+      }
+      return;
+    }
+
+    if (this.editorService.isKeypointTool()) {
+      if (event.button === 0) {
+        this.keypointEditor.onPointerDown(this.zoomPanService.getImageCoordinatesRaw(event));
       }
       return;
     }
@@ -389,6 +400,10 @@ export class CanvasInputDirective {
 
       if (this.editorService.isVectorTool()) {
         if (this.usesVectorTool()) this.vectorEditor.onPointerUp();
+        return;
+      }
+      if (this.editorService.isKeypointTool()) {
+        if (this.scope() === 'editor') this.keypointEditor.onPointerUp();
         return;
       }
 

@@ -5,6 +5,7 @@ import { Rect } from '../../../../../core/interface';
 import { LabelsService } from '../../../../../services/labels/labels.service';
 import { EditorService } from '../../../services/editor.service';
 import { VectorEditorService, VectorGizmo } from '../../service/vector-editor.service';
+import { KeypointEditorService } from '../../service/keypoint-editor.service';
 import { ZoomPanService } from '../../service/zoom-pan.service';
 import { Tools } from '../../../../../core/tools';
 import { Bounds, Pt, VectorNode, VectorShape, buildPathData, isFlatHandle } from '../../vector/vector.model';
@@ -24,6 +25,25 @@ interface AnchorDeco {
   first: boolean;
 }
 
+interface KeypointDeco {
+  key: string;
+  x: number;
+  y: number;
+  color: string;
+  selected: boolean;
+  /** The point's name in its template; empty for a free point. */
+  name: string;
+}
+
+interface EdgeDeco {
+  key: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: string;
+}
+
 interface HandleDeco {
   ax: number;
   ay: number;
@@ -39,6 +59,7 @@ interface HandleDeco {
 })
 export class VectorLayerComponent {
   vectorEditor = inject(VectorEditorService);
+  keypointEditor = inject(KeypointEditorService);
   labelService = inject(LabelsService);
   editorService = inject(EditorService);
   private zoomPan = inject(ZoomPanService);
@@ -60,6 +81,10 @@ export class VectorLayerComponent {
 
   @HostListener('window:keydown.escape', ['$event'])
   onEscape(e: Event): void {
+    if (this.editorService.isKeypointTool() && !this.isEditableTarget(e)) {
+      if (this.keypointEditor.finishSet()) e.preventDefault();
+      return;
+    }
     if (!this.editorService.isVectorTool() || this.isEditableTarget(e)) return;
     this.vectorEditor.cancel();
     e.preventDefault();
@@ -68,6 +93,10 @@ export class VectorLayerComponent {
   @HostListener('window:keydown.enter', ['$event'])
   onEnter(e: Event): void {
     if (this.isEditableTarget(e)) return;
+    if (this.editorService.isKeypointTool()) {
+      if (this.keypointEditor.finishSet()) e.preventDefault();
+      return;
+    }
     if (!this.editorService.isPathTool() || !this.vectorEditor.draft()) return;
     this.vectorEditor.finishDraft();
     e.preventDefault();
@@ -76,6 +105,14 @@ export class VectorLayerComponent {
   @HostListener('window:keydown.delete', ['$event'])
   @HostListener('window:keydown.backspace', ['$event'])
   onDelete(e: Event): void {
+    if (this.editorService.isKeypointTool() && !this.isEditableTarget(e)) {
+      const shift = (e as KeyboardEvent).shiftKey;
+      const done = shift
+        ? this.keypointEditor.deleteSelectedSet()
+        : this.keypointEditor.deleteSelected();
+      if (done) e.preventDefault();
+      return;
+    }
     if (!this.isSelectionContext() || this.isEditableTarget(e)) return;
     this.vectorEditor.deleteSelection();
     e.preventDefault();
@@ -267,6 +304,44 @@ export class VectorLayerComponent {
       }
     }
     return out;
+  }
+
+  /** Every visible keypoint, coloured by label, and the template edges
+   *  between the points of each set. */
+  get keypointDecos(): { points: KeypointDeco[]; edges: EdgeDeco[] } {
+    const selected = this.keypointEditor.selected();
+    const points: KeypointDeco[] = [];
+    const edges: EdgeDeco[] = [];
+    for (const set of this.keypointEditor.sets()) {
+      const label = this.labelFor(set.labelId);
+      if (label?.isVisible === false) continue;
+      const color = label?.color ?? '#ffffff';
+      const template = label?.keypoints ?? null;
+      const bySlot = new Map(set.points.map((p) => [p.slot, p]));
+      for (const [a, b] of template?.edges ?? []) {
+        const pa = bySlot.get(a);
+        const pb = bySlot.get(b);
+        if (pa && pb) {
+          edges.push({ key: `${set.id}:${a}-${b}`, x1: pa.x, y1: pa.y, x2: pb.x, y2: pb.y, color });
+        }
+      }
+      set.points.forEach((p, index) => {
+        points.push({
+          key: `${set.id}:${index}`,
+          x: p.x,
+          y: p.y,
+          color,
+          selected: selected?.setId === set.id && selected.index === index,
+          name: p.slot != null ? (template?.points[p.slot] ?? '') : '',
+        });
+      });
+    }
+    return { points, edges };
+  }
+
+  /** Point names are shown while placing keypoints, or for the selected one. */
+  showKeypointNames(): boolean {
+    return this.editorService.isKeypointTool();
   }
 
   /** Screen-constant transform placing a decoration at an image-space point. */

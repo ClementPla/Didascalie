@@ -99,6 +99,10 @@ pub struct VectorShape {
     /// Only meaningful when `closed`.
     pub filled: bool,
     pub nodes: Vec<VectorNode>,
+    /// Attribute name -> value, for the attributes of the shape's label.
+    #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
+    #[ts(as = "Option<std::collections::HashMap<String, crate::types::project::AttributeValue>>", optional)]
+    pub attributes: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Default stroke half-width (px) when rasterizing open or unfilled paths.

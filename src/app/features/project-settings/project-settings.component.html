@@ -231,6 +231,17 @@
               (keydown.enter)="labelName.blur()"
             />
             <p-button
+              icon="pi pi-tags"
+              [rounded]="true"
+              [text]="true"
+              [badge]="schemaBadge(label)"
+              [pTooltip]="'Attributes and keypoints: ' + schemaSummary(label)"
+              tooltipPosition="left"
+              [ariaLabel]="'Attributes and keypoints of ' + label.label"
+              [disabled]="busy()"
+              (onClick)="editSchema(label)"
+            ></p-button>
+            <p-button
               icon="pi pi-trash"
               [rounded]="true"
               [text]="true"
@@ -256,8 +267,14 @@
         <small class="hint">
           A label's colour is not stored in the masks, so changing it recolours
           every frame at once. Reordering labels changes their class numbers in
-          future exports.
+          future exports. The tag button sets the attributes a label's shapes
+          and keypoints can be given, and its keypoint template.
         </small>
+        <app-label-schema-dialog
+          [label]="schemaLabel()"
+          [(visible)]="schemaVisible"
+          (saved)="saveSchema($event)"
+        />
       </div>
     </p-fieldset>
 

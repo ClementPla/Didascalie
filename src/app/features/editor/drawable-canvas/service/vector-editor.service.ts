@@ -32,6 +32,7 @@ import {
 } from '../vector/vector.model';
 import { VectorHistory } from '../vector/vector-history';
 import { ProjectScoped } from '../../../../core/project-scoped';
+import { AttributeChange, AttributeValues, withAttribute } from '../../../../core/attributes';
 
 /** Pick radius, in screen px. */
 const HIT_PX = 9;
@@ -500,6 +501,17 @@ export class VectorEditorService implements ProjectScoped {
     this.mutateAllSelected((s) =>
       s.closed === close ? s : { ...s, closed: close, filled: close },
     );
+  }
+
+  /** Give the selected shapes an attribute value (`null` removes it), as one
+   *  undoable step. */
+  setSelectedAttribute(change: AttributeChange): void {
+    this.mutateAllSelected((s) => {
+      const attributes = withAttribute(s.attributes as AttributeValues | undefined, change);
+      const next = { ...s, attributes };
+      if (!attributes) delete next.attributes;
+      return next;
+    });
   }
 
   // ── Pen tool ──────────────────────────────────────────────────────────────

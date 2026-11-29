@@ -159,6 +159,26 @@ Labels and tasks are defined for the whole project, and shared by all of its
 
 Renaming or recolouring a label does not change the masks.
 
+### Attributes and keypoint templates
+
+In the project settings, the tag button of a label opens what its objects can
+carry:
+
+- **Attributes**: values each vector shape and keypoint of the label can be
+  given in the editor (see [Attributes](annotating.md#attributes)). An
+  attribute has a name and a kind: a choice of one option, a choice of several,
+  a number with an optional minimum, maximum and "whole" switch, yes or no, or
+  text. Removing an attribute keeps the values already given; adding it back
+  shows them again.
+- **Keypoint template**: the named points the label's
+  [keypoints](annotating.md#keypoints) are placed as, in order, and the edges
+  drawn between them. **Join in order** links each point to the next. Without a
+  template, the label's keypoints are free points.
+
+Attributes are not available on masks: a painted region has no identity of its
+own that a value could stay attached to as it is repainted. Draw a shape, or
+trace one from the mask, to give it attributes.
+
 ## Changing a project after it is created
 
 The **Project settings** page (the cog in the top bar) edits the open project.

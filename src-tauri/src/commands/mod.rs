@@ -14,6 +14,7 @@ pub mod classification;
 pub mod text_description;
 pub mod regression;
 pub mod frame_time;
+pub mod keypoints;
 pub mod frame;
 pub mod pixels;
 pub mod inspect;

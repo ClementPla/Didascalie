@@ -76,6 +76,7 @@ import type { PythonSequenceReport } from './generated/PythonSequenceReport';
 import type { RegressionConfig } from './generated/RegressionConfig';
 import type { RegressionData } from './generated/RegressionData';
 import type { FrameTimeEntry } from './generated/FrameTimeEntry';
+import type { KeypointSet } from './generated/KeypointSet';
 import type { RegressionType } from './generated/RegressionType';
 import type { ScribbleInput } from './generated/ScribbleInput';
 import type { SequenceAnswers } from './generated/SequenceAnswers';
@@ -690,6 +691,14 @@ export const api = {
    *  Resolves to the value as stored, rounded to the task's type. */
   saveRegression: (frameId: number, taskName: string, value: number | null) =>
     invoke<number | null>('save_regression', { frameId, taskName, value }),
+
+  /** The current user's keypoints on a frame, every label together. */
+  loadKeypoints: (frameId: number) =>
+    invoke<KeypointSet[]>('load_keypoints', { frameId }),
+
+  /** Replace the current user's keypoints of one label on a frame. */
+  saveKeypoints: (frameId: number, labelId: number, sets: KeypointSet[]) =>
+    invoke<void>('save_keypoints', { frameId, labelId, sets }),
 
   /** Add editor time to frames, for the logged-in user. */
   addFrameTime: (entries: FrameTimeEntry[]) =>

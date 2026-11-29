@@ -139,6 +139,7 @@ export class QuickAccessMenuComponent {
       ]),
       this.toolItem(Tools.VECTORIZE),
       this.toolItem(Tools.SKELETONIZE),
+      this.toolItem(Tools.KEYPOINT),
     ];
   }
 

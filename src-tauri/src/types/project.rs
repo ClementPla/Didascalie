@@ -8,13 +8,146 @@
 use ts_rs::TS;
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize, Debug, Clone, TS)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, TS)]
 #[ts(export, export_to = "../../src/app/lib/generated/")]
 pub struct LabelConfig {
     pub name: String,
     pub color: String,
     #[ts(optional = nullable)]
     pub shades: Option<Vec<String>>,  // For instance segmentation
+    /// What each vector shape and keypoint of this label can be given (a
+    /// grade, a type). The values live with the shape or the point.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<AttributeDef>>", optional)]
+    pub attributes: Vec<AttributeDef>,
+    /// The named points the label's keypoints are placed as, one set at a time.
+    /// Without one, the label's keypoints are free points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable)]
+    pub keypoints: Option<KeypointTemplate>,
+}
+
+/// The kind of value an attribute takes.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, export_to = "../../src/app/lib/generated/")]
+pub enum AttributeKind {
+    /// A switch: `true` or `false`.
+    Bool,
+    /// One of `options`.
+    Choice,
+    /// Any of `options`, as an array.
+    Multichoice,
+    /// A number within `min` and `max`, whole when `integer`.
+    Number,
+    /// Free text.
+    Text,
+}
+
+/// One attribute of a label's shapes and keypoints. Values are stored as JSON
+/// by name with each object; an object without a value has not been given one.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, TS)]
+#[ts(export, export_to = "../../src/app/lib/generated/")]
+pub struct AttributeDef {
+    pub name: String,
+    pub kind: AttributeKind,
+    /// For `choice` and `multichoice`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub options: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable)]
+    pub min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable)]
+    pub max: Option<f64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub integer: bool,
+}
+
+/// A value given to an attribute, by kind: `bool` a boolean, `number` a
+/// number, `choice` and `text` a string, `multichoice` an array of strings.
+/// Stored as plain JSON; this type only describes it to the frontend.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, TS)]
+#[serde(untagged)]
+#[ts(export, export_to = "../../src/app/lib/generated/")]
+pub enum AttributeValue {
+    Bool(bool),
+    Number(f64),
+    Text(String),
+    List(Vec<String>),
+}
+
+/// Named points placed in order as one set (a skeleton), and the edges drawn
+/// between them, as pairs of indices into `points`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, TS)]
+#[ts(export, export_to = "../../src/app/lib/generated/")]
+pub struct KeypointTemplate {
+    pub points: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<[u32; 2]>>", optional)]
+    pub edges: Vec<[u32; 2]>,
+}
+
+impl AttributeDef {
+    /// Why this definition cannot be used, if it cannot.
+    pub fn problem(&self) -> Option<String> {
+        let name = self.name.trim();
+        if name.is_empty() {
+            return Some("An attribute needs a name.".into());
+        }
+        match self.kind {
+            AttributeKind::Choice | AttributeKind::Multichoice => {
+                if self.options.is_empty() {
+                    return Some(format!("\"{name}\" needs at least one option."));
+                }
+                let mut seen = std::collections::HashSet::new();
+                for option in &self.options {
+                    if option.trim().is_empty() {
+                        return Some(format!("\"{name}\" has an empty option."));
+                    }
+                    if !seen.insert(option.as_str()) {
+                        return Some(format!("\"{name}\" lists \"{option}\" twice."));
+                    }
+                }
+            }
+            AttributeKind::Number => {
+                if let (Some(min), Some(max)) = (self.min, self.max) {
+                    if min > max {
+                        return Some(format!("\"{name}\": the minimum is above the maximum."));
+                    }
+                }
+            }
+            AttributeKind::Bool | AttributeKind::Text => {}
+        }
+        None
+    }
+}
+
+impl KeypointTemplate {
+    /// Why this template cannot be used, if it cannot.
+    pub fn problem(&self) -> Option<String> {
+        if self.points.is_empty() {
+            return Some("A keypoint template needs at least one point.".into());
+        }
+        let mut seen = std::collections::HashSet::new();
+        for point in &self.points {
+            if point.trim().is_empty() {
+                return Some("Every keypoint needs a name.".into());
+            }
+            if !seen.insert(point.as_str()) {
+                return Some(format!("The keypoint \"{point}\" is named twice."));
+            }
+        }
+        let n = self.points.len() as u32;
+        for [a, b] in &self.edges {
+            if *a >= n || *b >= n || a == b {
+                return Some("An edge joins points that are not in the template.".into());
+            }
+        }
+        None
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, TS)]

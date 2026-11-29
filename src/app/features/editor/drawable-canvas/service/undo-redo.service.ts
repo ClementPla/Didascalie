@@ -7,6 +7,7 @@ import { LabelsService } from '../../../../services/labels/labels.service';
 import { BehaviorSubject } from 'rxjs';
 import { IOService } from '../../../../services/io.service';
 import { VectorEditorService } from './vector-editor.service';
+import { KeypointEditorService } from './keypoint-editor.service';
 import { ProjectScoped } from '../../../../core/project-scoped';
 
 interface LayerUndoRedoState {
@@ -48,6 +49,7 @@ export class UndoRedoService implements ProjectScoped {
   private labelService = inject(LabelsService);
   private ioService = inject(IOService);
   private vectorEditor = inject(VectorEditorService);
+  private keypointEditor = inject(KeypointEditorService);
 
   public redrawRequest: BehaviorSubject<boolean> = new BehaviorSubject<boolean>(
     false
@@ -84,6 +86,9 @@ export class UndoRedoService implements ProjectScoped {
     this.vectorEditor.committed$.subscribe(() => {
       this.pushToken({ kind: 'vector' });
     });
+
+    // Keypoint edits touch no mask layer.
+    this.keypointEditor.committed$.subscribe((action) => this.pushExternal(action, []));
   }
 
   private pushToken(token: UndoToken): void {

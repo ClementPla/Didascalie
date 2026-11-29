@@ -26,7 +26,7 @@ use ts_rs::TS;
 use crate::commands::ml::predict::MlState;
 use crate::storage::{queries, DbState};
 use crate::types::project::{
-    LabelConfig, MulticlassConfig, MultilabelConfig, ProjectConfig, RegressionConfig,
+    AttributeDef, KeypointTemplate, LabelConfig, MulticlassConfig, MultilabelConfig, ProjectConfig, RegressionConfig,
     RegressionType,
 };
 use crate::utils::error::{AppError, Result};
@@ -72,6 +72,16 @@ pub enum ProjectEdit {
     DeleteLabel {
         #[ts(type = "number")]
         id: i64,
+    },
+    /// Replace what a label's shapes and keypoints can be given, and its
+    /// keypoint template (`None`: free points). Values already given stay
+    /// with their objects, whether their attribute is still defined or not.
+    SetLabelSchema {
+        #[ts(type = "number")]
+        id: i64,
+        attributes: Vec<AttributeDef>,
+        #[ts(optional = nullable)]
+        keypoints: Option<KeypointTemplate>,
     },
     /// Every label id, once, in the new order.
     ReorderLabels {
@@ -328,6 +338,41 @@ pub fn apply_edit(conn: &Connection, edit: &ProjectEdit) -> Result<ProjectConfig
             // Colour is applied at composite time from this column.
             tx.execute("UPDATE labels SET color = ?1 WHERE id = ?2", params![color, id])?;
             write_labels_to_config(&tx, &mut config, None)?;
+        }
+        ProjectEdit::SetLabelSchema { id, attributes, keypoints } => {
+            let name = label_name(&tx, *id)?;
+            let mut seen = HashSet::new();
+            for attribute in attributes {
+                if let Some(problem) = attribute.problem() {
+                    return Err(AppError::Other(problem));
+                }
+                if !seen.insert(attribute.name.trim()) {
+                    return Err(AppError::Other(format!(
+                        "\"{}\" has two attributes named \"{}\".",
+                        name, attribute.name
+                    )));
+                }
+            }
+            if let Some(problem) = keypoints.as_ref().and_then(KeypointTemplate::problem) {
+                return Err(AppError::Other(problem));
+            }
+            write_labels_to_config(&tx, &mut config, None)?;
+            if let Some(label) = config
+                .segmentation_labels
+                .iter_mut()
+                .flatten()
+                .find(|l| l.name == name)
+            {
+                label.attributes = attributes
+                    .iter()
+                    .cloned()
+                    .map(|mut a| {
+                        a.name = a.name.trim().to_string();
+                        a
+                    })
+                    .collect();
+                label.keypoints = keypoints.clone();
+            }
         }
         ProjectEdit::DeleteLabel { id } => {
             label_name(&tx, *id)?; // must exist
@@ -685,18 +730,20 @@ pub fn store_labels_in_config(conn: &Connection) -> Result<()> {
 
 /// Rebuild `config.segmentation_labels` from the `labels` table:
 /// `sync_labels_from_config` replays the config, by name, on the next open.
-/// `renamed` is `(old, new)`, so a renamed label keeps its stored shades.
+/// `renamed` is `(old, new)`, so a renamed label keeps its stored shades,
+/// attributes and keypoint template.
 fn write_labels_to_config(
     conn: &Connection,
     config: &mut ProjectConfig,
     renamed: Option<(&str, &str)>,
 ) -> Result<()> {
-    let mut shades: HashMap<String, Option<Vec<String>>> = config
+    // What the config keeps about each label besides its name and colour.
+    let mut kept: HashMap<String, LabelConfig> = config
         .segmentation_labels
         .take()
         .unwrap_or_default()
         .into_iter()
-        .map(|l| (l.name, l.shades))
+        .map(|l| (l.name.clone(), l))
         .collect();
 
     let mut stmt = conn.prepare("SELECT name, color FROM labels ORDER BY sort_order, id")?;
@@ -708,8 +755,8 @@ fn write_labels_to_config(
             Some((old, new)) if new == name => old,
             _ => name.as_str(),
         };
-        let shades = shades.remove(stored_as).flatten();
-        labels.push(LabelConfig { name, color, shades });
+        let old = kept.remove(stored_as).unwrap_or_default();
+        labels.push(LabelConfig { name, color, ..old });
     }
     config.segmentation_labels = Some(labels);
     Ok(())
@@ -787,8 +834,8 @@ mod tests {
             name: "p".into(),
             classification_enabled: true,
             segmentation_labels: Some(vec![
-                LabelConfig { name: "cell".into(), color: "#ff0000".into(), shades: None },
-                LabelConfig { name: "vessel".into(), color: "#00ff00".into(), shades: None },
+                LabelConfig { name: "cell".into(), color: "#ff0000".into(), ..Default::default() },
+                LabelConfig { name: "vessel".into(), color: "#00ff00".into(), ..Default::default() },
             ]),
             classification_tasks: Some(vec![MulticlassConfig {
                 name: "quality".into(),
@@ -932,6 +979,48 @@ mod tests {
             conn.query_row("SELECT color FROM labels WHERE id = 2", [], |r| r.get(0)).unwrap();
         assert_eq!(stored, "#0000ff");
         assert!(apply_edit(&conn, &ProjectEdit::RecolorLabel { id: 2, color: "blue".into() }).is_err());
+    }
+
+    #[test]
+    fn a_label_schema_is_validated_and_survives_rename_and_recolour() {
+        use crate::types::project::AttributeKind;
+        let conn = project();
+        let grade = AttributeDef {
+            name: " grade ".into(),
+            kind: AttributeKind::Choice,
+            options: vec!["1".into(), "2".into()],
+            min: None,
+            max: None,
+            integer: false,
+        };
+        let template = KeypointTemplate { points: vec!["tip".into(), "base".into()], edges: vec![[0, 1]] };
+        apply_edit(
+            &conn,
+            &ProjectEdit::SetLabelSchema {
+                id: 2,
+                attributes: vec![grade.clone()],
+                keypoints: Some(template.clone()),
+            },
+        )
+        .unwrap();
+        apply_edit(&conn, &ProjectEdit::RenameLabel { id: 2, name: "vein".into() }).unwrap();
+        let config =
+            apply_edit(&conn, &ProjectEdit::RecolorLabel { id: 2, color: "#0000FF".into() }).unwrap();
+        let label = &config.segmentation_labels.unwrap()[1];
+        assert_eq!(label.name, "vein");
+        assert_eq!(label.attributes[0].name, "grade");
+        assert_eq!(label.keypoints.as_ref(), Some(&template));
+
+        let empty_choice = AttributeDef { options: vec![], ..grade.clone() };
+        let bad_edge = KeypointTemplate { points: vec!["tip".into()], edges: vec![[0, 1]] };
+        for (attributes, keypoints) in [
+            (vec![empty_choice], None),
+            (vec![grade.clone(), grade.clone()], None),
+            (vec![], Some(bad_edge)),
+        ] {
+            assert!(apply_edit(&conn, &ProjectEdit::SetLabelSchema { id: 2, attributes, keypoints })
+                .is_err());
+        }
     }
 
     #[test]

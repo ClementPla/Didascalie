@@ -6,6 +6,7 @@ import { SequenceService } from './sequence.service';
 import { CanvasManagerService } from '../features/editor/drawable-canvas/service/canvas-manager.service';
 import { StateManagerService } from '../features/editor/drawable-canvas/service/state-manager.service';
 import { VectorEditorService } from '../features/editor/drawable-canvas/service/vector-editor.service';
+import { KeypointEditorService } from '../features/editor/drawable-canvas/service/keypoint-editor.service';
 
 import { api } from '../lib/api';
 import { NotificationService } from './notification.service';
@@ -29,6 +30,7 @@ export class IOService implements OnDestroy, ProjectScoped {
   private canvasManagerService = inject(CanvasManagerService);
   private stateManagerService = inject(StateManagerService);
   private vectorEditor = inject(VectorEditorService);
+  private keypointEditor = inject(KeypointEditorService);
   private notifications = inject(NotificationService);
   private volume = inject(MaskVolumeService);
 
@@ -54,6 +56,8 @@ export class IOService implements OnDestroy, ProjectScoped {
       this.vectorsDirty = true;
       this.markDirty();
     });
+    // So do keypoints, which track which labels changed themselves.
+    this.keypointEditor.changed$.subscribe(() => this.markDirty());
 
     // 3D mode. Before the volume drops its buffers, the open frame's masks become
     // owned copies. Once it is resident, they move into their slice.
@@ -165,10 +169,15 @@ export class IOService implements OnDestroy, ProjectScoped {
       // masks: they are about to belong to another frame.
       this.loadedFrameId = null;
 
-      const vectors = await this.fetchVectors(frame.id);
+      const [vectors, keypoints] = await Promise.all([
+        this.fetchVectors(frame.id),
+        this.fetchKeypoints(frame.id),
+      ]);
       if (superseded()) return false;
       if (vectors) this.vectorEditor.setShapes(vectors);
       else this.vectorEditor.clear();
+      if (keypoints) this.keypointEditor.setSets(keypoints);
+      else this.keypointEditor.clear();
 
       // 3D mode: the masks are already resident as slices of the volume.
       const slices = this.volume.slicesFor(frame.id);
@@ -234,6 +243,15 @@ export class IOService implements OnDestroy, ProjectScoped {
     }
   }
 
+  private async fetchKeypoints(frameId: number) {
+    try {
+      return await api.loadKeypoints(frameId);
+    } catch (error) {
+      console.error('Failed to load keypoints:', error);
+      return null;
+    }
+  }
+
   /**
    * Write the loaded frame's changes. Saves run one at a time; each writes to
    * the frame the canvas holds (not the frame navigation is moving to), and a
@@ -264,6 +282,7 @@ export class IOService implements OnDestroy, ProjectScoped {
     const labels = this.labelService.listSegmentationLabels;
     const dirty = [...this.dirtyLabels];
     const shapes = this.vectorsDirty ? this.vectorEditor.shapesByLabel() : null;
+    const keypoints = this.keypointEditor.takeDirty();
     this.dirtyLabels.clear();
     this.vectorsDirty = false;
     this.dirty = false;
@@ -282,6 +301,9 @@ export class IOService implements OnDestroy, ProjectScoped {
           await api.saveVectorAnnotations(frameId, label.id, shapes.get(label.id) ?? []);
         }
       }
+      for (const { labelId, sets } of keypoints) {
+        await api.saveKeypoints(frameId, labelId, sets);
+      }
       // 3D mode: other slices written through the volume (projection view).
       await this.volume.saveDirty();
       return true;
@@ -292,6 +314,7 @@ export class IOService implements OnDestroy, ProjectScoped {
       if (this.loadedFrameId === frameId) {
         dirty.forEach((i) => this.dirtyLabels.add(i));
         if (shapes) this.vectorsDirty = true;
+        this.keypointEditor.restoreDirty(keypoints.map((k) => k.labelId));
         this.dirty = true;
       }
       this.notifications.error(

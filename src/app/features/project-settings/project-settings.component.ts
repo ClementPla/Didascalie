@@ -35,6 +35,7 @@ import { MicroscopyImportDialogComponent } from '../../shared/generics/microscop
 import { FolderDropZoneComponent } from '../launcher/folder-drop-zone/folder-drop-zone.component';
 import { ProjectSettingsService } from './project-settings.service';
 import { errorMessage, plural } from '../../core/misc/text';
+import { LabelSchema, LabelSchemaDialogComponent } from './label-schema-dialog.component';
 
 /** A destructive edit waiting for the user to acknowledge what it deletes. */
 interface PendingDelete {
@@ -79,6 +80,7 @@ interface TaskRow {
     ImportProgressComponent,
     MicroscopyImportDialogComponent,
     FolderDropZoneComponent,
+    LabelSchemaDialogComponent,
   ],
   templateUrl: './project-settings.component.html',
   styleUrl: './project-settings.component.scss',
@@ -221,6 +223,42 @@ export class ProjectSettingsComponent {
     this.draftColors.delete(label.id);
     if (!color || color.toLowerCase() === label.color.toLowerCase()) return;
     await this.run({ type: 'recolorLabel', id: label.id, color });
+  }
+
+  /** The label whose attributes and keypoint template are being edited. */
+  readonly schemaLabel = signal<SegLabel | null>(null);
+  readonly schemaVisible = signal(false);
+
+  editSchema(label: SegLabel): void {
+    this.schemaLabel.set(label);
+    this.schemaVisible.set(true);
+  }
+
+  async saveSchema(schema: LabelSchema): Promise<void> {
+    const label = this.schemaLabel();
+    if (!label) return;
+    await this.run({
+      type: 'setLabelSchema',
+      id: label.id,
+      attributes: schema.attributes,
+      keypoints: schema.keypoints,
+    });
+  }
+
+  /** How many attributes and templates the label has, for its button. */
+  schemaBadge(label: SegLabel): string | undefined {
+    const n = (label.attributes?.length ?? 0) + (label.keypoints ? 1 : 0);
+    return n > 0 ? String(n) : undefined;
+  }
+
+  /** What the label's schema button says it holds. */
+  schemaSummary(label: SegLabel): string {
+    const parts: string[] = [];
+    const n = label.attributes?.length ?? 0;
+    if (n > 0) parts.push(`${n} attribute${n === 1 ? '' : 's'}`);
+    const points = label.keypoints?.points.length ?? 0;
+    if (points > 0) parts.push(`${points}-point template`);
+    return parts.length ? parts.join(', ') : 'No attributes, free keypoints';
   }
 
   deleteLabel(label: SegLabel): Promise<void> {

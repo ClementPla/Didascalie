@@ -48,7 +48,7 @@ working alone is the same as before.
 
 | Per account | Shared by everyone |
 | --- | --- |
-| Masks and vector shapes | Images and sequences |
+| Masks, vector shapes and their attributes, keypoints | Images and sequences |
 | Classification answers | Labels, tasks and text fields |
 | Text descriptions | Registration keypoints |
 | The reviewed mark, and so the progress shown in the gallery | The trained model |

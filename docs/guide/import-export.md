@@ -31,6 +31,10 @@ have are created.
 images (**Didascalie masks**), or in **COCO** or **YOLO** layout, for every frame
 or only reviewed ones.
 
+Keypoints and attribute values are not exported yet: they stay in the project
+file (`keypoint_annotations`, and each shape's `attributes`), where the
+[Python library](../python.md) or any SQLite reader can get them.
+
 ## With several accounts
 
 In a project with [several accounts](multi-user.md), import and export work on

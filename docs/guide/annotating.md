@@ -145,8 +145,38 @@ To classify many images at once, use
 
 ## Keypoints
 
-Keypoints are used as correspondences between two frames. They are placed in the
-registration view, not in the editor. See [Frame registration](registration.md).
+The **Keypoints** tool (++j++) places points of the active label: landmarks,
+joints, cell centres. What a click places depends on the label:
+
+- A label **with a keypoint template** (set in the project settings, see
+  [Attributes and keypoint templates](projects.md#attributes-and-keypoint-templates))
+  places sets of named points, in the template's order. A hint over the canvas
+  names the next point. The set ends when its last point is placed, or earlier
+  with ++enter++ or ++escape++; the next click starts a new set. Lines join the
+  points the template's edges name.
+- A label **without a template** places free points, one per click.
+
+Drag a point to move it. ++delete++ removes the selected point, and
+++shift+delete++ its whole set. Point names show while the tool is active.
+Keypoints share the undo history of masks and shapes, are copied by
+**Propagate labels…** and removed by **Clear sequence** like the rest of a
+frame's labels, and are kept per account.
+
+The keypoints of [frame registration](registration.md) are a different thing:
+pairs of corresponding points between two frames, placed in the registration
+view.
+
+## Attributes
+
+A label can define attributes: values each of its vector shapes and keypoints
+can be given, such as a grade, a type or "occluded". Select a shape, or a
+keypoint with the Keypoints tool, and a panel under the shape bar shows the
+label's attributes. With several shapes of one label selected, a change applies
+to all of them, and the panel shows the values they share.
+
+Attributes are of five kinds: a choice of one option, a choice of several, a
+number (optionally bounded, optionally whole), yes or no, and free text. Each
+change is one undo step.
 
 ## Saving and review
 

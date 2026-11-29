@@ -45,6 +45,7 @@ A *didascalie* (*di-da-ska-LEE*) is the French word for a stage direction, one o
 
 - **Segmentation masks**, painted with pen, line and lasso tools, one mask per label. Instance segmentation is supported, plus one-click clean-ups (fill holes, remove islands, invert) on a frame or a whole sequence.
 - **Vector shapes** on the same image, with one undo history for both. A mask can be traced into an editable outline or centreline, and a shape painted back into the mask.
+- **Keypoints and attributes.** Landmarks placed one by one or as named sets from a template with a skeleton, and per-label attributes (choices, numbers, yes/no, text) on shapes and keypoints.
 - **Classification, regression and text notes** per frame, with several tasks per project and batch classification from the gallery.
 - **Assisted labelling**, from instant operators to a model trained on your own scribbles (see below).
 - **Very large images.** Gigapixel microscopy is annotated at full resolution, from a resolution pyramid and tiles loaded on demand.

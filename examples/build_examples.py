@@ -4,8 +4,8 @@ Usage: python build_examples.py <download_dir> <output_dir> [name ...]
 
 Downloads what is missing into <download_dir> (about 1 GB), then writes one
 .dida file per example into <output_dir>. Names: fundus, graders, skin, nuclei,
-registration, laparoscopy, echo, brain, liver, galaxies (all of them when none
-is given).
+registration, laparoscopy, echo, landmarks, brain, liver, galaxies (all of them
+when none is given).
 
 requires the following packages, which are not needed to run Didascalie itself:
     pip install numpy pyarrow Pillow nibabel h5py hdf5plugin huggingface_hub
@@ -24,7 +24,7 @@ import numpy as np
 import pyarrow.parquet as pq
 from PIL import Image
 
-from didascalie import DidascalieProject, Label, ProjectConfig
+from didascalie import DidascalieProject, Label, ProjectConfig, VectorShape
 
 HF, OUT = sys.argv[1], sys.argv[2]
 ONLY = set(sys.argv[3:])
@@ -56,7 +56,7 @@ def fetch(key):
         get("MedOtter/COph100", "data/test-00000-of-00001.parquet", "coph")
     elif key == "nuclei":
         get("RationAI/PanNuke", "data/fold2-00000-of-00001.parquet", "pannuke")
-    elif key == "echo":
+    elif key in ("echo", "landmarks"):
         snapshot_download(
             "zeahub/camus-sample", repo_type="dataset", local_dir=f"{HF}/camus"
         )
@@ -439,6 +439,174 @@ def echo():
     return finish(project)
 
 
+# --------------------------------------------------------------------------
+# Keypoints and attributes
+# --------------------------------------------------------------------------
+
+# Moore neighbourhood, clockwise from west, as (dy, dx).
+MOORE = [(0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1)]
+
+
+def outline(mask):
+    """The outer boundary of the mask's top-left blob, as pixel centres (x, y)
+    in order, by Moore neighbour tracing."""
+    m = np.pad(mask.astype(bool), 1)
+    ys, xs = np.nonzero(m)
+    start = (ys[0], xs[0])
+    points, cur, back = [start], start, 0  # the west neighbour is background
+    for _ in range(4 * m.size):
+        for k in range(8):
+            d = (back + k) % 8
+            nxt = (cur[0] + MOORE[d][0], cur[1] + MOORE[d][1])
+            if m[nxt]:
+                break
+        else:
+            break  # a single pixel
+        back = (d + 6) % 8 if d % 2 == 0 else (d + 5) % 8
+        if nxt == start:
+            break
+        points.append(nxt)
+        cur = nxt
+    return np.array([(x - 1 + 0.5, y - 1 + 0.5) for y, x in points], float)
+
+
+def simplify(points, tolerance=1.0):
+    """Douglas-Peucker on a closed outline: the fewest points within
+    ``tolerance`` pixels of it."""
+    if len(points) < 4:
+        return points
+    # Split the ring at the point farthest from the first, then simplify each half.
+    far = int(np.argmax(np.linalg.norm(points - points[0], axis=1)))
+
+    def dp(p):
+        if len(p) < 3:
+            return p
+        a, b = p[0], p[-1]
+        ab = b - a
+        n = np.hypot(*ab) or 1.0
+        dist = np.abs(ab[0] * (p[:, 1] - a[1]) - ab[1] * (p[:, 0] - a[0])) / n
+        i = int(np.argmax(dist))
+        if dist[i] <= tolerance:
+            return np.array([a, b])
+        return np.vstack([dp(p[: i + 1])[:-1], dp(p[i:])])
+
+    first = dp(points[: far + 1])
+    second = dp(np.vstack([points[far:], points[:1]]))
+    return np.vstack([first[:-1], second[:-1]])
+
+
+def lv_landmarks(lv, la):
+    """Apex and the two ends of the mitral annulus, from the masks: the annulus
+    ends are the extremes of the border the ventricle shares with the atrium,
+    and the apex is the ventricle pixel farthest across that border. Positions are pixel centres (x, y); None without a shared border."""
+    lv, la = lv.astype(bool), la.astype(bool)
+    near = np.zeros_like(la)
+    near[1:] |= la[:-1]
+    near[:-1] |= la[1:]
+    near[:, 1:] |= la[:, :-1]
+    near[:, :-1] |= la[:, 1:]
+    ys, xs = np.nonzero(lv & near)
+    if len(xs) < 2:
+        return None
+    border = np.stack([xs, ys], 1).astype(float) + 0.5
+    centre = border.mean(0)
+    # The border's long axis, and its two ends along it.
+    _, _, vt = np.linalg.svd(border - centre)
+    along = (border - centre) @ vt[0]
+    ends = sorted([border[np.argmin(along)], border[np.argmax(along)]], key=lambda p: p[0])
+    ys, xs = np.nonzero(lv)
+    inside = np.stack([xs, ys], 1).astype(float) + 0.5
+    # The apex: as far from the annulus as the ventricle goes, measured across
+    # it, and among the farthest pixels the one nearest the annulus's centre line.
+    normal = np.array([-vt[0][1], vt[0][0]])
+    height = (inside - centre) @ normal
+    if height.mean() < 0:
+        height = -height
+    side = np.abs((inside - centre) @ vt[0])
+    tip = height >= height.max() - 0.05 * np.ptp(height)
+    apex = inside[tip][np.argmin(side[tip])]
+    return {"apex": apex, "annulus left": ends[0], "annulus right": ends[1]}
+
+
+def landmarks():
+    """CAMUS sample again, for keypoints and attributes: the left ventricle and
+    atrium as outlines, and on the left ventricle a three-point template (apex
+    and the two ends of the mitral annulus) placed on the first and last frame
+    of each sequence. Outlines and points carry a "source" attribute set to
+    "from masks", for checking them one by one. "Artefact" has no template:
+    its keypoints are free points, none placed yet."""
+    import hdf5plugin  # noqa: F401  (registers the HDF5 compression filters)
+    import h5py
+
+    project = create(
+        "echocardiography_landmarks.dida",
+        "Echocardiography landmarks (CAMUS sample)",
+        [
+            ("Left ventricle", "#FF3B30"),
+            ("Left atrium", "#0A84FF"),
+            ("Artefact", "#FFD60A"),
+        ],
+        {"image quality": ["Good", "Medium", "Poor"]},
+    )
+    lv_id = project.get_label_by_name("Left ventricle").id
+    la_id = project.get_label_by_name("Left atrium").id
+    artefact_id = project.get_label_by_name("Artefact").id
+    source = {"name": "source", "kind": "choice", "options": ["from masks", "checked"]}
+    project.set_label_schema(
+        lv_id,
+        attributes=[source, {"name": "foreshortened", "kind": "bool"}],
+        keypoints={
+            "points": ["apex", "annulus left", "annulus right"],
+            "edges": [(0, 1), (0, 2), (1, 2)],
+        },
+    )
+    project.set_label_schema(la_id, attributes=[source])
+    project.set_label_schema(
+        artefact_id,
+        attributes=[
+            {
+                "name": "kind",
+                "kind": "choice",
+                "options": ["shadowing", "dropout", "reverberation", "other"],
+            },
+            {"name": "note", "kind": "text"},
+        ],
+    )
+
+    for path in sorted(glob.glob(f"{HF}/camus/*/*/*.hdf5"), key=os.path.basename):
+        with h5py.File(path) as h:
+            data = h["tracks/track_0/data"]
+            values = data["image/values"][:]  # dB, -60..0
+            seg = data["segmentation/values"][:]
+            channels = [c.decode() for c in data["segmentation/labels"][:]]
+            q = h["metadata/annotations/image_quality"][()].decode()
+        frames = np.clip((values + 60.0) / 60.0 * 255.0, 0, 255).astype(np.uint8)
+        name = os.path.basename(path).replace("_half_sequence.hdf5", "")
+        ids = project.import_sequence(name, list(frames))
+        lv_c, la_c = channels.index("LV_endo"), channels.index("LA")
+        with project.bulk():
+            for frame_id in ids:
+                project.add_classification(frame_id, "image quality", [q])
+            # End diastole and end systole: the half cycle's first and last frames.
+            for t in (0, len(ids) - 1):
+                lv, la = seg[t, :, :, lv_c], seg[t, :, :, la_c]
+                for label_id, mask in ((lv_id, lv), (la_id, la)):
+                    if mask.any():
+                        shape = VectorShape.from_points(simplify(outline(mask)))
+                        shape.attributes = {"source": "from masks"}
+                        project.add_vector_shape(ids[t], shape, label_id)
+                points = lv_landmarks(lv, la)
+                if points:
+                    project.add_keypoints(
+                        ids[t],
+                        lv_id,
+                        {n: tuple(p) for n, p in points.items()},
+                        attributes={n: {"source": "from masks"} for n in points},
+                    )
+    stats = project.get_statistics()
+    project.close()
+    return stats
+
 
 
 # --------------------------------------------------------------------------
@@ -595,6 +763,7 @@ BUILDERS = {
     "registration": registration,
     "laparoscopy": laparoscopy,
     "echo": echo,
+    "landmarks": landmarks,
     "brain": brain,
     "liver": liver,
     "galaxies": galaxies,

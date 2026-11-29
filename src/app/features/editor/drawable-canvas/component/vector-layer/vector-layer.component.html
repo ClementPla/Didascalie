@@ -158,6 +158,54 @@
     </g>
   }
 
+  <!-- Keypoints, and the edges of their templates -->
+  @let kp = keypointDecos;
+  @for (e of kp.edges; track e.key) {
+    <line
+      [attr.x1]="e.x1"
+      [attr.y1]="e.y1"
+      [attr.x2]="e.x2"
+      [attr.y2]="e.y2"
+      stroke="#000000"
+      stroke-width="4"
+      vector-effect="non-scaling-stroke"
+      opacity="0.5"
+    />
+    <line
+      [attr.x1]="e.x1"
+      [attr.y1]="e.y1"
+      [attr.x2]="e.x2"
+      [attr.y2]="e.y2"
+      [attr.stroke]="e.color"
+      stroke-width="2"
+      vector-effect="non-scaling-stroke"
+    />
+  }
+  @for (p of kp.points; track p.key) {
+    <g [attr.transform]="decoTransform(p.x, p.y)">
+      <circle
+        [attr.r]="p.selected ? 7 : 5"
+        [attr.fill]="p.color"
+        [attr.stroke]="p.selected ? '#ffffff' : '#000000'"
+        [attr.stroke-width]="p.selected ? 2.5 : 1.5"
+      />
+      @if (p.name && (p.selected || showKeypointNames())) {
+        <text
+          x="9"
+          y="4"
+          fill="#ffffff"
+          stroke="#000000"
+          stroke-width="3"
+          paint-order="stroke"
+          font-size="12"
+          font-weight="600"
+        >
+          {{ p.name }}
+        </text>
+      }
+    </g>
+  }
+
   <!-- Node anchors -->
   @for (a of anchors; track $index) {
     <g [attr.transform]="decoTransform(a.x, a.y)">

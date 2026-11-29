@@ -34,6 +34,8 @@ struct LabelRows {
     raster: Option<(String, Vec<u8>)>,
     /// The `shapes` JSON.
     vectors: Option<String>,
+    /// The keypoint `sets` JSON.
+    keypoints: Option<String>,
 }
 
 /// A frame's rows, by label id.
@@ -156,6 +158,7 @@ fn take(conn: &Connection, frame_ids: &[i64]) -> Result<Snapshot> {
             .map(|r| {
                 r.raster.as_ref().map_or(0, |(e, d)| e.len() + d.len())
                     + r.vectors.as_ref().map_or(0, String::len)
+                    + r.keypoints.as_ref().map_or(0, String::len)
             })
             .sum::<usize>()
             + 64;
@@ -182,6 +185,14 @@ fn read_frame(conn: &Connection, frame_id: i64) -> Result<FrameRows> {
     })? {
         let (label, shapes) = row?;
         rows.entry(label).or_default().vectors = Some(shapes);
+    }
+    let mut keypoints =
+        conn.prepare("SELECT label_id, sets FROM keypoint_annotations WHERE frame_id = ?1")?;
+    for row in keypoints.query_map(params![frame_id], |r| {
+        Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+    })? {
+        let (label, sets) = row?;
+        rows.entry(label).or_default().keypoints = Some(sets);
     }
     Ok(rows)
 }
@@ -217,6 +228,10 @@ fn write_frame(conn: &Connection, frame_id: i64, user: i64, rows: &FrameRows) ->
         "DELETE FROM main.vector_annotations WHERE frame_id = ?1 AND user_id = ?2",
         params![frame_id, user],
     )?;
+    conn.execute(
+        "DELETE FROM main.keypoint_annotations WHERE frame_id = ?1 AND user_id = ?2",
+        params![frame_id, user],
+    )?;
     for (&label_id, row) in rows {
         if let Some((encoding, data)) = &row.raster {
             conn.execute(
@@ -232,6 +247,14 @@ fn write_frame(conn: &Connection, frame_id: i64, user: i64, rows: &FrameRows) ->
                  (frame_id, label_id, user_id, shapes, modified_at)
                  VALUES (?1, ?2, ?3, ?4, CURRENT_TIMESTAMP)",
                 params![frame_id, label_id, user, shapes],
+            )?;
+        }
+        if let Some(sets) = &row.keypoints {
+            conn.execute(
+                "INSERT INTO main.keypoint_annotations
+                 (frame_id, label_id, user_id, sets, modified_at)
+                 VALUES (?1, ?2, ?3, ?4, CURRENT_TIMESTAMP)",
+                params![frame_id, label_id, user, sets],
             )?;
         }
     }

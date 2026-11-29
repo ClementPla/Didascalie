@@ -285,6 +285,7 @@ fn polygon_to_shape(shape: &PolygonShape, label_id: i64) -> VectorShape {
         closed: shape.closed,
         filled: shape.filled,
         nodes,
+        attributes: Default::default(),
     }
 }
 

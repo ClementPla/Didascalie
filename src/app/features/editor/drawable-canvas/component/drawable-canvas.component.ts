@@ -37,9 +37,13 @@ import { TiledImageService } from '../service/tiled-image.service';
 import { IS_ANDROID } from '../../../../core/platform';
 import { ProjectService } from '../../../../services/project/project.service';
 
+import { AttributeFormComponent } from '../../../../shared/generics/attribute-form/attribute-form.component';
+import { AttributeChange, AttributeValues } from '../../../../core/attributes';
+
+import { KeypointEditorService } from '../service/keypoint-editor.service';
 @Component({
   selector: 'app-drawable-canvas',
-  imports: [CommonModule, FormsModule, TooltipModule, SelectModule, ContextMenuModule, SVGElementsComponent, VectorLayerComponent, CanvasInputDirective],
+  imports: [CommonModule, FormsModule, TooltipModule, SelectModule, ContextMenuModule, SVGElementsComponent, VectorLayerComponent, CanvasInputDirective, AttributeFormComponent],
   templateUrl: './drawable-canvas.component.html',
   styleUrl: './drawable-canvas.component.scss',
   standalone: true,
@@ -55,6 +59,7 @@ export class DrawableCanvasComponent implements AfterViewInit, OnDestroy {
   private changeDetectorRef = inject(ChangeDetectorRef);
   private uiStateService = inject(UIStateService);
   vectorEditor = inject(VectorEditorService);
+  keypointEditor = inject(KeypointEditorService);
   private featureFlags = inject(FeatureFlagsService);
   private injector = inject(Injector);
   private renderStats = inject(RenderStatsService);
@@ -83,6 +88,68 @@ export class DrawableCanvasComponent implements AfterViewInit, OnDestroy {
       allFilled: closed.length > 0 && closed.every((s) => s.filled),
     };
   });
+
+  /** The attributes of the selected keypoint (keypoint tool) or of the
+   *  selected shapes, when they share a label that has some. Several shapes
+   *  show the values they all have. */
+  readonly attributePanel = computed(() => {
+    if (this.editorService.isKeypointTool()) return this.keypointAttributePanel();
+    const bar = this.shapeBar();
+    if (!bar || bar.labelId === null) return null;
+    const label = this.labelService.listSegmentationLabels.find((l) => l.id === bar.labelId);
+    const defs = label?.attributes ?? [];
+    if (!label || defs.length === 0) return null;
+    const shapes = this.vectorEditor.selectedShapes();
+    const values: AttributeValues = {};
+    for (const def of defs) {
+      const first = shapes[0].attributes?.[def.name];
+      const shared = shapes.every(
+        (s) => JSON.stringify(s.attributes?.[def.name]) === JSON.stringify(first),
+      );
+      if (shared && first !== undefined) values[def.name] = first;
+    }
+    return {
+      title: bar.count > 1 ? `${bar.count} ${label.label} shapes` : label.label,
+      color: label.color,
+      defs,
+      values,
+    };
+  });
+
+  private keypointAttributePanel() {
+    const selected = this.keypointEditor.selectedPoint();
+    if (!selected) return null;
+    const label = this.labelService.listSegmentationLabels.find(
+      (l) => l.id === selected.set.labelId,
+    );
+    const defs = label?.attributes ?? [];
+    if (!label || defs.length === 0) return null;
+    const slot = selected.point.slot;
+    const name = slot != null ? label.keypoints?.points[slot] : undefined;
+    return {
+      title: name ? `${label.label} · ${name}` : label.label,
+      color: label.color,
+      defs,
+      values: (selected.point.attributes ?? {}) as AttributeValues,
+    };
+  }
+
+  /** What the keypoint tool places next, while its label has a template. */
+  readonly keypointHint = computed(() => {
+    if (!this.editorService.isKeypointTool()) return null;
+    const progress = this.keypointEditor.progress();
+    if (!progress) return null;
+    return progress.next === null
+      ? null
+      : progress.placed === 0
+        ? `Click to place “${progress.next}”, the first of ${progress.total} points`
+        : `Next: “${progress.next}” (${progress.placed + 1} of ${progress.total}) · Enter to stop`;
+  });
+
+  onAttribute(change: AttributeChange): void {
+    if (this.editorService.isKeypointTool()) this.keypointEditor.setSelectedAttribute(change);
+    else this.vectorEditor.setSelectedAttribute(change);
+  }
   private projectService = inject(ProjectService);
 
   /** The label buttons over the canvas are for pixel-level projects. */
@@ -313,6 +380,8 @@ export class DrawableCanvasComponent implements AfterViewInit, OnDestroy {
         shift: data.event.shiftKey,
         toggle: data.event.ctrlKey || data.event.metaKey,
       });
+    } else if (this.editorService.isKeypointTool()) {
+      this.keypointEditor.onPointerMove(raw);
     } else if (this.editorService.isVectorizeTool()) {
       // A click-only tool: nothing to draw on move.
     } else {

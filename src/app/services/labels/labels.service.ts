@@ -226,6 +226,8 @@ export class LabelsService implements ProjectScoped {
         name: l.label,
         color: l.color,
         shades: l.shades ?? undefined,
+        attributes: l.attributes?.length ? l.attributes : undefined,
+        keypoints: l.keypoints ?? undefined,
       })),
       classification_tasks: this.listClassificationTasks.map((t) => ({
         name: t.taskName,
@@ -249,8 +251,13 @@ export class LabelsService implements ProjectScoped {
     // The project flag too: older builds derived `is_instance` from the presence
     // of `shades`.
     const instanceProject = config.instance_segmentation_enabled === true;
+    // The config holds what the table does not: attributes, keypoint template.
+    const configOf = new Map(
+      (config.segmentation_labels ?? []).map((l) => [l.name, l]),
+    );
 
     for (const label of dbLabels) {
+      const stored = configOf.get(label.name);
       this.addSegLabel({
         id: label.id,
         label: label.name,
@@ -260,6 +267,8 @@ export class LabelsService implements ProjectScoped {
           label.isInstance || instanceProject
             ? this.generateShades(label.color)
             : null,
+        attributes: stored?.attributes ?? [],
+        keypoints: stored?.keypoints ?? null,
       });
     }
 

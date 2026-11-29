@@ -3,7 +3,7 @@
 //! Done here because the stored forms are cheap to copy: a compressed `rle8`
 //! BLOB and opaque JSON, with no decode and no mask crossing IPC.
 //!
-//! 1. Raster and vector rows move together, in one transaction: the editor
+//! 1. Raster, vector and keypoint rows move together, in one transaction: the editor
 //!    converts freely between them.
 //! 2. Replace deletes labels the source does not have, or the target would
 //!    keep stale ones.
@@ -65,6 +65,8 @@ struct SourceLabel {
     raster: Option<(String, Vec<u8>)>,
     /// The `shapes` JSON array, or `None` when the label has no vector row.
     vectors: Option<serde_json::Value>,
+    /// The keypoint `sets` JSON array, or `None` when the label has none.
+    keypoints: Option<serde_json::Value>,
 }
 
 /// Copy `source_frame_id`'s annotations onto `target_frame_ids`, for
@@ -169,6 +171,8 @@ fn read_source(conn: &Connection, frame_id: i64, scope: &[i64]) -> Result<Vec<So
     )?;
     let mut vectors = conn
         .prepare("SELECT shapes FROM vector_annotations WHERE frame_id = ?1 AND label_id = ?2")?;
+    let mut keypoints = conn
+        .prepare("SELECT sets FROM keypoint_annotations WHERE frame_id = ?1 AND label_id = ?2")?;
 
     let mut out = Vec::with_capacity(scope.len());
     for &label_id in scope {
@@ -188,10 +192,19 @@ fn read_source(conn: &Connection, frame_id: i64, scope: &[i64]) -> Result<Vec<So
             None => None,
         };
 
+        let sets = match keypoints
+            .query_row(params![frame_id, label_id], |row| row.get::<_, String>(0))
+            .optional()?
+        {
+            Some(json) => Some(serde_json::from_str::<serde_json::Value>(&json)?),
+            None => None,
+        };
+
         out.push(SourceLabel {
             label_id,
             raster: mask,
             vectors: shapes,
+            keypoints: sets,
         });
     }
     Ok(out)
@@ -211,6 +224,23 @@ fn write_label(conn: &Connection, frame_id: i64, label: &SourceLabel) -> Result<
          WHERE frame_id = ?1 AND label_id = ?2 AND user_id = ?3",
         params![frame_id, label.label_id, user],
     )?;
+    conn.execute(
+        "DELETE FROM main.keypoint_annotations
+         WHERE frame_id = ?1 AND label_id = ?2 AND user_id = ?3",
+        params![frame_id, label.label_id, user],
+    )?;
+
+    if let Some(sets) = &label.keypoints {
+        let sets = with_fresh_shape_ids(sets);
+        if sets.as_array().is_some_and(|a| !a.is_empty()) {
+            conn.execute(
+                "INSERT INTO main.keypoint_annotations
+                 (frame_id, label_id, user_id, sets, modified_at)
+                 VALUES (?1, ?2, ?3, ?4, CURRENT_TIMESTAMP)",
+                params![frame_id, label.label_id, user, serde_json::to_string(&sets)?],
+            )?;
+        }
+    }
 
     if let Some((encoding, mask_data)) = &label.raster {
         conn.execute(
@@ -237,7 +267,7 @@ fn write_label(conn: &Connection, frame_id: i64, label: &SourceLabel) -> Result<
     Ok(())
 }
 
-/// Shape ids are frame-local identities: each copy gets its own.
+/// Shape and keypoint set ids are frame-local identities: each copy gets its own.
 fn with_fresh_shape_ids(shapes: &serde_json::Value) -> serde_json::Value {
     let mut copy = shapes.clone();
     if let Some(array) = copy.as_array_mut() {

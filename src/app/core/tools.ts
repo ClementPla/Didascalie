@@ -157,6 +157,15 @@ export class Tools {
     null,
     'route'
   );
+  public static KEYPOINT = new Tool(
+    13,
+    'Keypoints',
+    'pi pi-map-marker',
+    ['j'],
+    'Click to place keypoints of the active label: the next point of its template, or a free point. Drag a point to move it.',
+    null,
+    'scatter_plot'
+  );
 }
 
 // The redesign's line icons.
@@ -190,6 +199,7 @@ export const VECTOR_TOOLS = [
   Tools.RECT,
   Tools.ELLIPSE,
   Tools.NODE,
+  Tools.KEYPOINT,
 ];
 
 /** Raster ↔ vector: click a pixel region to trace it. */

@@ -18,6 +18,7 @@ import { CanvasManagerService } from '../editor/drawable-canvas/service/canvas-m
 import { StateManagerService } from '../editor/drawable-canvas/service/state-manager.service';
 import { UndoRedoService } from '../editor/drawable-canvas/service/undo-redo.service';
 import { VectorEditorService } from '../editor/drawable-canvas/service/vector-editor.service';
+import { KeypointEditorService } from '../editor/drawable-canvas/service/keypoint-editor.service';
 
 /**
  * Changes the configuration of the open project.
@@ -44,6 +45,7 @@ export class ProjectSettingsService {
     inject(CanvasManagerService),
     inject(StateManagerService),
     inject(VectorEditorService),
+    inject(KeypointEditorService),
     inject(UndoRedoService),
     inject(BboxManagerService),
     inject(MaskVolumeService),

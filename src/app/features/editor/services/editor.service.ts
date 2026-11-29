@@ -340,6 +340,10 @@ export class EditorService {
     return this.selectedTool === Tools.SELECT;
   }
 
+  public isKeypointTool(): boolean {
+    return this.selectedTool === Tools.KEYPOINT;
+  }
+
   public isVectorizeTool(): boolean {
     return this.selectedTool === Tools.VECTORIZE;
   }

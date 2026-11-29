@@ -12,7 +12,8 @@ pub const DEFAULT_USER_ID: i64 = 1;
 /// SQL condition: frame `f` carries a raster or a vector annotation. A frame
 /// may hold vector paths only.
 pub const FRAME_HAS_ANNOTATION: &str = "(EXISTS (SELECT 1 FROM annotations a WHERE a.frame_id = f.id) \
-     OR EXISTS (SELECT 1 FROM vector_annotations v WHERE v.frame_id = f.id))";
+     OR EXISTS (SELECT 1 FROM vector_annotations v WHERE v.frame_id = f.id) \
+     OR EXISTS (SELECT 1 FROM keypoint_annotations k WHERE k.frame_id = f.id))";
 
 pub(super) fn configure_connection(conn: &Connection) -> Result<()> {
     // `execute_batch`: these PRAGMAs return rows.
@@ -281,7 +282,7 @@ pub fn upsert_vector_shapes(
 }
 
 /// Erase every annotation the current user made on the frames of
-/// `sequence_id`, raster and vector, and return how many frames carried one.
+/// `sequence_id`, raster, vector and keypoints, and return how many frames carried one.
 pub fn clear_sequence_annotations(conn: &Connection, sequence_id: i64) -> Result<usize> {
     let affected: i64 = conn.query_row(
         &format!("SELECT COUNT(*) FROM frames f WHERE f.sequence_id = ?1 AND {FRAME_HAS_ANNOTATION}"),
@@ -297,6 +298,11 @@ pub fn clear_sequence_annotations(conn: &Connection, sequence_id: i64) -> Result
     )?;
     conn.execute(
         "DELETE FROM main.vector_annotations WHERE user_id = ?2 AND frame_id IN \
+           (SELECT id FROM frames WHERE sequence_id = ?1)",
+        params![sequence_id, user],
+    )?;
+    conn.execute(
+        "DELETE FROM main.keypoint_annotations WHERE user_id = ?2 AND frame_id IN \
            (SELECT id FROM frames WHERE sequence_id = ?1)",
         params![sequence_id, user],
     )?;
@@ -489,6 +495,7 @@ mod tests {
                 name: "cell".into(),
                 color: "#ff0000".into(),
                 shades: None,
+                ..Default::default()
             }]),
             ..Default::default()
         }

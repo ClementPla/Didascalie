@@ -19,6 +19,7 @@ import { InspectionService } from '../features/inspect/inspection.service';
 import { CanvasManagerService } from '../features/editor/drawable-canvas/service/canvas-manager.service';
 import { StateManagerService } from '../features/editor/drawable-canvas/service/state-manager.service';
 import { VectorEditorService } from '../features/editor/drawable-canvas/service/vector-editor.service';
+import { KeypointEditorService } from '../features/editor/drawable-canvas/service/keypoint-editor.service';
 import { UndoRedoService } from '../features/editor/drawable-canvas/service/undo-redo.service';
 import { SequenceUndoService } from '../features/editor/services/sequence-undo.service';
 import { BboxManagerService } from '../features/editor/drawable-canvas/service/bbox-manager.service';
@@ -47,6 +48,7 @@ const PROJECT_SCOPED_SERVICES = [
   CanvasManagerService,
   StateManagerService,
   VectorEditorService,
+  KeypointEditorService,
   UndoRedoService,
   SequenceUndoService,
   BboxManagerService,

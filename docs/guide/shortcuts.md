@@ -18,6 +18,7 @@ These work in the editor. They are ignored while you type in a text field.
 | Select | ++s++ |
 | Trace outline | ++v++ |
 | Trace centerline | ++k++ |
+| Keypoints | ++j++ |
 | Pan | ++g++ |
 
 Hold ++alt++ to open the quick-access wheel at the pointer and pick a tool from
@@ -54,8 +55,11 @@ it.
 | Undo | ++ctrl+z++ |
 | Redo | ++ctrl+y++ |
 | Save and mark the frame reviewed | ++ctrl+s++ |
+| Stop the keypoint set being placed | ++enter++ or ++escape++ |
+| Delete the selected keypoint | ++delete++ |
+| Delete the selected keypoint's set | ++shift+delete++ |
 
-Mask and shape edits share one undo history.
+Mask, shape and keypoint edits share one undo history.
 
 Annotations are also saved automatically a few seconds after you stop editing,
 and when you leave a frame.

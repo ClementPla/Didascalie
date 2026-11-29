@@ -112,6 +112,18 @@ CREATE TABLE IF NOT EXISTS vector_annotations (
     modified_at TEXT DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(frame_id, label_id, user_id)
 );
+-- Keypoints placed in the editor (per frame, per label, per user): a JSON
+-- array of KeypointSet (`commands::keypoints`). Not the registration
+-- keypoints, which live in `keypoint_pairs`.
+CREATE TABLE IF NOT EXISTS keypoint_annotations (
+    id INTEGER PRIMARY KEY,
+    frame_id INTEGER NOT NULL REFERENCES frames(id) ON DELETE CASCADE,
+    label_id INTEGER NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+    sets JSON NOT NULL,
+    modified_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(frame_id, label_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS classifications (
     id INTEGER PRIMARY KEY,
     frame_id INTEGER NOT NULL REFERENCES frames(id) ON DELETE CASCADE,
@@ -229,6 +241,7 @@ CREATE TABLE IF NOT EXISTS keypoint_pairs (
 CREATE INDEX IF NOT EXISTS idx_frames_sequence ON frames(sequence_id);
 CREATE INDEX IF NOT EXISTS idx_annotations_frame ON annotations(frame_id);
 CREATE INDEX IF NOT EXISTS idx_vector_annotations_frame ON vector_annotations(frame_id);
+CREATE INDEX IF NOT EXISTS idx_keypoint_annotations_frame ON keypoint_annotations(frame_id);
 CREATE INDEX IF NOT EXISTS idx_classifications_frame ON classifications(frame_id);
 CREATE INDEX IF NOT EXISTS idx_text_descriptions_frame ON text_descriptions(frame_id);
 CREATE INDEX IF NOT EXISTS idx_regressions_frame ON regressions(frame_id);
@@ -262,6 +275,7 @@ CREATE TABLE IF NOT EXISTS ml_models (
 pub const USER_SCOPED_TABLES: &[(&str, &str)] = &[
     ("annotations", "id, frame_id, label_id, user_id, encoding, mask_data, modified_at"),
     ("vector_annotations", "id, frame_id, label_id, user_id, shapes, modified_at"),
+    ("keypoint_annotations", "id, frame_id, label_id, user_id, sets, modified_at"),
     (
         "classifications",
         "id, frame_id, user_id, task_name, selected_classes, is_multilabel, modified_at",
