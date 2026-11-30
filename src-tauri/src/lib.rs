@@ -119,6 +119,7 @@ pub fn run() {
             commands::microscopy::find_microscopy_files,
             commands::microscopy::inspect_microscopy,
             commands::microscopy::import_microscopy,
+            commands::microscopy::prepare_referenced_frames,
             commands::users::list_users,
             commands::users::current_user,
             commands::users::login,

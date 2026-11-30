@@ -36,6 +36,21 @@
         <span class="toolbar">
           {{ projectService.projectName() }}
         </span>
+        @if (projectService.microscopyProgress(); as progress) {
+          <span
+            class="microscopy-progress"
+            role="status"
+            [pTooltip]="
+              'Reading the microscopy files this project refers to' +
+              (progress.current ? ': ' + progress.current : '') +
+              '. Their frames open without waiting once this is done.'
+            "
+            tooltipPosition="bottom"
+          >
+            <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+            Converting microscopy files {{ progress.done }}/{{ progress.total }}
+          </span>
+        }
       </ng-container>
     }
   </ng-template>

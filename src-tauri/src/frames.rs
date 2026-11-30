@@ -71,6 +71,7 @@ fn read_frame_bytes_with(
         Microscopy {
             path: std::path::PathBuf,
             source: FrameSource,
+            sequence_id: i64,
             width: u32,
             height: u32,
         },
@@ -165,6 +166,7 @@ fn read_frame_bytes_with(
             Source::Microscopy {
                 path,
                 source,
+                sequence_id,
                 width: width.max(0) as u32,
                 height: height.max(0) as u32,
             }
@@ -198,8 +200,15 @@ fn read_frame_bytes_with(
             }
             crate::video::read_run(&path, seek_margin, seek_preroll, frame, &ahead)?
         }
-        Source::Microscopy { path, source, width, height } => {
-            crate::microscopy::native::read_referenced(&path, &source, width, height)?
+        Source::Microscopy { path, source, sequence_id, width, height } => {
+            use crate::microscopy::native;
+            let bytes = native::read_referenced(&path, &source, width, height)?;
+            // The first read gives the sequence the file's channels, as an
+            // import would; a failure there leaves the automatic display.
+            if let Err(e) = native::seed_display_if_missing(db, sequence_id, &path, &source, &bytes) {
+                log::warn!("[microscopy] no display from {}: {e}", path.display());
+            }
+            bytes
         }
     };
 

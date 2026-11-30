@@ -114,9 +114,13 @@ choose the file's name and folder, and run. Open the `.dida` file it writes.
   holds them and each image's path in it. Keep them there: if the folder
   moves, Didascalie asks where it is when you open the project
   (see [projects](projects.md)).
-- Microscopy files (CZI, ND2, DV...) are read from the original file the first
-  time a frame is shown, which takes a few seconds per file; the converted
-  plane is then kept in a cache.
+- Microscopy files (CZI, ND2, DV...) are read from the original files. When
+  the project opens, Didascalie converts them one after the other in the
+  background (**Converting microscopy files** in the toolbar), from a few
+  seconds to half a minute each for large mosaics. The project is usable
+  meanwhile; a frame not converted yet opens once its turn comes. Converted
+  planes are kept in a cache, so later openings are immediate. Each sequence
+  takes its channel names and colours from the file, as an import does.
 - An image DNAi assembled from two files, one per analog, is the exception:
   a frame shows one file, so that image is stored in the project.
 

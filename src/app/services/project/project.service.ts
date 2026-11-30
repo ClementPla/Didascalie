@@ -7,6 +7,7 @@ import {
   ImageFolderStatus,
   ImportProgress,
   ProjectConfig,
+  ReferencedProgress,
   ProjectEdit,
   ScanOptions,
   ScanResult,
@@ -217,6 +218,45 @@ export class ProjectService {
       frames: this._framesCount(),
       type: describeProjectType(config),
     });
+    if (!this._imageFolder()?.missing) {
+      // Not awaited: the project is usable meanwhile.
+      void this.prepareReferencedFrames();
+    }
+  }
+
+  /** Where the conversion of the microscopy files the open project refers to
+   *  stands; null when none runs. */
+  readonly microscopyProgress = signal<ReferencedProgress | null>(null);
+  /** Bumped by every pass, so that one left over from a closed project no
+   *  longer touches `microscopyProgress`. */
+  private microscopyRun = 0;
+
+  /**
+   * Convert, in the background and one at a time, the microscopy frames the
+   * project refers to without holding (written by DNAi's export, for one),
+   * and give their sequences the file's channels. Opening such a frame would
+   * otherwise wait for its conversion, and the gallery, asking for all of
+   * them at once, would look frozen.
+   */
+  private async prepareReferencedFrames(): Promise<void> {
+    const run = ++this.microscopyRun;
+    const current = () => run === this.microscopyRun;
+    const unlisten = await listen<ReferencedProgress>('microscopy-progress', (e) => {
+      if (current()) this.microscopyProgress.set(e.payload);
+    });
+    try {
+      const result = await api.prepareReferencedFrames();
+      if (current() && !result.interrupted && result.errors.length) {
+        const shown = result.errors.slice(0, 3).join('; ');
+        const more = result.errors.length > 3 ? `; and ${result.errors.length - 3} more` : '';
+        this.notifications.warn('Some microscopy files could not be read', shown + more);
+      }
+    } catch (error) {
+      console.error('Failed to prepare the microscopy frames:', error);
+    } finally {
+      unlisten();
+      if (current()) this.microscopyProgress.set(null);
+    }
   }
 
   private async refreshImageFolder(): Promise<void> {
@@ -413,6 +453,8 @@ export class ProjectService {
   // ── Reset ────────────────────────────────────────────────────────────────
 
   reset(): void {
+    this.microscopyRun++;
+    this.microscopyProgress.set(null);
     this._config.set(DEFAULT_PROJECT_CONFIG);
     this._projectPath.set(null);
     this._isOpen.set(false);

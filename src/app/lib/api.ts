@@ -8,6 +8,8 @@ import type { ScanOptions } from './generated/ScanOptions';
 import type { ScanResult } from './generated/ScanResult';
 import type { AddImagesResult } from './generated/AddImagesResult';
 import type { ImportProgress } from './generated/ImportProgress';
+import type { ReferencedPreparation } from './generated/ReferencedPreparation';
+import type { ReferencedProgress } from './generated/ReferencedProgress';
 import type { MicroscopyImport } from './generated/MicroscopyImport';
 import type { MicroscopyInspection } from './generated/MicroscopyInspection';
 import type { EditImpact } from './generated/EditImpact';
@@ -97,6 +99,8 @@ export type {
   ScanResult,
   AddImagesResult,
   ImportProgress,
+  ReferencedPreparation,
+  ReferencedProgress,
   EditImpact,
   ProjectEdit,
   TaskKind,
@@ -645,6 +649,11 @@ export const api = {
   /** Convert and add microscopy files to the open project, one sequence per series. */
   importMicroscopy: (files: MicroscopyImport[]) =>
     invoke<AddImagesResult>('import_microscopy', { files }),
+
+  /** Convert the frames that refer to a microscopy file and have no plane in
+   *  the cache yet; progress comes as `microscopy-progress` events. */
+  prepareReferencedFrames: () =>
+    invoke<ReferencedPreparation>('prepare_referenced_frames'),
 
   projectEditImpact: (edit: ProjectEdit) =>
     invoke<EditImpact>('project_edit_impact', { edit }),

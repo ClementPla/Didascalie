@@ -117,7 +117,7 @@ fn bridge_level(series: &MicroscopySeries) -> u32 {
 }
 
 /// The file at `source_path`, as this computer reaches it.
-fn resolve(conn: &Connection, db: &DbState, source_path: &str) -> Result<PathBuf> {
+pub(crate) fn resolve(conn: &Connection, db: &DbState, source_path: &str) -> Result<PathBuf> {
     let path = Path::new(source_path);
     if path.is_absolute() {
         return Ok(path.to_path_buf());
@@ -259,21 +259,13 @@ fn plane_cache_dir() -> PathBuf {
     std::env::temp_dir().join("didascalie-referenced-planes")
 }
 
-/// The pixels of a frame that refers to a microscopy file without holding
-/// them (no `embedded_data`, a `frame_sources` row): its plane converted from
-/// `path`, as the multi-page TIFF an import would have embedded. Such frames
-/// are written by other programs (DNAi's export, for one), which leave the
-/// file where it is.
-///
-/// The plane is kept on disk, keyed by the file (path, size, modification
-/// time) and the plane, so the file is converted once. A plane that is not
-/// `width × height` is refused: the frame's masks were drawn at that size.
-pub fn read_referenced(path: &Path, source: &FrameSource, width: u32, height: u32) -> Result<Vec<u8>> {
+/// Where the plane of a referenced frame is cached: keyed by the file (path,
+/// size, modification time), the plane and the size the frame expects, so a
+/// plane is cached only once it has been checked against that size.
+fn cached_plane_path(path: &Path, source: &FrameSource, width: u32, height: u32) -> Result<PathBuf> {
     let meta = fs::metadata(path).map_err(|e| {
         AppError::Io(std::io::Error::new(e.kind(), format!("Failed to read image: {}", path.display())))
     })?;
-    // The expected size is part of the key: a plane is cached only once it
-    // has been checked against it.
     let key = format!(
         "{}|{}|{:?}|{}|{}|{}|{:?}|{}|{width}x{height}",
         path.display(),
@@ -285,36 +277,63 @@ pub fn read_referenced(path: &Path, source: &FrameSource, width: u32, height: u3
         source.z,
         source.channels
     );
-    let cached = plane_cache_dir().join(format!("{}.tif", sha256_hex(key.as_bytes())));
+    Ok(plane_cache_dir().join(format!("{}.tif", sha256_hex(key.as_bytes()))))
+}
+
+/// Whether the plane of a referenced frame is converted already: reading the
+/// frame then takes no `didascalie-bioformats` run.
+pub fn is_converted(path: &Path, source: &FrameSource, width: u32, height: u32) -> bool {
+    cached_plane_path(path, source, width, height).is_ok_and(|p| p.is_file())
+}
+
+impl FrameSource {
+    /// The plane, in `didascalie-bioformats export`'s terms.
+    fn pick(&self) -> SeriesPick {
+        SeriesPick {
+            index: self.series,
+            level: self.level,
+            z: self.z.map_or_else(|| "max".to_string(), |z| z.to_string()),
+            t: self.t.to_string(),
+            c: self.channels.clone(),
+        }
+    }
+}
+
+/// The pixels of a frame that refers to a microscopy file without holding
+/// them (no `embedded_data`, a `frame_sources` row): its plane converted from
+/// `path`, as the multi-page TIFF an import would have embedded. Such frames
+/// are written by other programs (DNAi's export, for one), which leave the
+/// file where it is.
+///
+/// The plane is kept on disk (see [`cached_plane_path`]), so the file is
+/// converted once. A plane that is not `width × height` is refused: the
+/// frame's masks were drawn at that size.
+pub fn read_referenced(path: &Path, source: &FrameSource, width: u32, height: u32) -> Result<Vec<u8>> {
+    let cached = cached_plane_path(path, source, width, height)?;
     if let Ok(bytes) = fs::read(&cached) {
         return Ok(bytes);
     }
 
     // One conversion at a time: frames are asked for in parallel (thumbnails,
-    // tiles), and two runs for the same plane would both pay for it.
+    // tiles, the pass that converts them all), and two runs for the same plane
+    // would both pay for it.
     static CONVERTING: Mutex<()> = Mutex::new(());
     let _guard = CONVERTING.lock();
     if let Ok(bytes) = fs::read(&cached) {
         return Ok(bytes);
     }
 
-    let z = source.z.map_or_else(|| "max".to_string(), |z| z.to_string());
-    let pick = SeriesPick {
-        index: source.series,
-        level: source.level,
-        z: z.clone(),
-        t: source.t.to_string(),
-        c: source.channels.clone(),
-    };
+    let pick = source.pick();
     let dir = TempDir::new()?;
     let plane = export(path, &pick, dir.path())?
         .into_iter()
         .find(|p| p.t == source.t && p.z == source.z)
         .ok_or_else(|| {
             AppError::Other(format!(
-                "{} has no plane t={} z={z} in series {}",
+                "{} has no plane t={} z={} in series {}",
                 path.display(),
                 source.t,
+                pick.z,
                 source.series
             ))
         })?;
@@ -337,6 +356,45 @@ pub fn read_referenced(path: &Path, source: &FrameSource, width: u32, height: u3
         }
     }
     Ok(bytes)
+}
+
+/// Give the sequence of a referenced frame the display an import gives it:
+/// windows from `plane`, the file's channel names, and its colours when every
+/// channel has its own. Nothing when the sequence has a display already, set
+/// by an earlier read or by the user.
+pub fn seed_display_if_missing(
+    db: &DbState,
+    sequence_id: i64,
+    path: &Path,
+    source: &FrameSource,
+    plane: &[u8],
+) -> Result<()> {
+    let missing = |db: &DbState| {
+        db.with_conn(|conn| Ok(queries::load_display_settings(conn, sequence_id)?.is_none()))
+    };
+    if !missing(db)? {
+        return Ok(());
+    }
+    // One at a time, so a second reader of the sequence finds it seeded
+    // instead of decoding the plane again.
+    static SEEDING: Mutex<()> = Mutex::new(());
+    let _guard = SEEDING.lock();
+    if !missing(db)? {
+        return Ok(());
+    }
+    let series = cached_inspect(path)?
+        .into_iter()
+        .find(|s| s.index == source.series)
+        .ok_or_else(|| AppError::Other(format!("the file has no series {}", source.series)))?;
+    // Decoded away from the connection's lock: seconds for a large plane.
+    let settings = super::import::display_for(&series, &source.pick(), plane)?;
+    db.with_conn(|conn| {
+        // The user may have set one meanwhile: theirs is kept.
+        if queries::load_display_settings(conn, sequence_id)?.is_none() {
+            super::import::save(conn, sequence_id, &settings)?;
+        }
+        Ok(())
+    })
 }
 
 /// `mask` (`from_w × from_h`) resampled to `to_w × to_h` by nearest pixel, so

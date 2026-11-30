@@ -53,6 +53,24 @@ p-toolbar {
   }
 }
 
+.microscopy-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: 0.75rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--p-primary-color);
+  background: color-mix(in srgb, var(--p-primary-color) 14%, transparent);
+  cursor: default;
+  user-select: none;
+
+  i {
+    font-size: 0.75rem;
+  }
+}
+
 .app-version {
   display: inline-flex;
   align-items: center;

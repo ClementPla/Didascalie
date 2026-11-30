@@ -1,7 +1,7 @@
 import type { AttributeValue } from '../lib/generated/AttributeValue';
 
 /** Attribute name -> value, as a shape or a keypoint holds them. */
-export type AttributeValues = { [key in string]: AttributeValue };
+export type AttributeValues = Record<string, AttributeValue>;
 
 /** One attribute given a new value; `null` removes it. */
 export interface AttributeChange {

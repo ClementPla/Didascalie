@@ -161,9 +161,6 @@ pub fn already_imported(conn: &Connection, source_path: &str) -> Result<bool> {
     )?)
 }
 
-/// The automatic window of `frame`, with the file's channel names, and its
-/// colours when every channel has its own. Unlike a photograph, 8-bit
-/// microscopy is windowed too: it often fills a fraction of the range.
 fn seed_display(
     conn: &Connection,
     sequence_id: i64,
@@ -171,6 +168,15 @@ fn seed_display(
     pick: &SeriesPick,
     frame: &[u8],
 ) -> Result<()> {
+    save(conn, sequence_id, &display_for(info, pick, frame)?)
+}
+
+/// The automatic window of `frame`, with the file's channel names, and its
+/// colours when every channel has its own. Unlike a photograph, 8-bit
+/// microscopy is windowed too: it often fills a fraction of the range.
+/// Decodes the frame: seconds for a large one, so callers holding the
+/// connection's lock compute it first.
+pub(crate) fn display_for(info: &MicroscopySeries, pick: &SeriesPick, frame: &[u8]) -> Result<DisplaySettings> {
     let frame = raw::decode(frame)?;
     let stats = stats::compute(&frame);
     let mut settings = DisplaySettings::auto(&frame, &stats);
@@ -180,7 +186,7 @@ fn seed_display(
     let channels = picked_channels(info, &pick.c);
     if channels.len() != settings.channels.len() {
         // The pages do not line up with the metadata: keep the automatic display.
-        return save(conn, sequence_id, &settings);
+        return Ok(settings);
     }
     let colors: Vec<&str> = channels.iter().filter_map(|c| c.color.as_deref()).collect();
     let distinct = colors.iter().collect::<std::collections::HashSet<_>>().len();
@@ -191,10 +197,10 @@ fn seed_display(
             display.color = channel.color.clone().unwrap_or_default();
         }
     }
-    save(conn, sequence_id, &settings)
+    Ok(settings)
 }
 
-fn save(conn: &Connection, sequence_id: i64, settings: &DisplaySettings) -> Result<()> {
+pub(crate) fn save(conn: &Connection, sequence_id: i64, settings: &DisplaySettings) -> Result<()> {
     queries::save_display_settings(conn, sequence_id, Some(&serde_json::to_string(settings)?))
 }
 
