@@ -163,6 +163,19 @@ fn from_dynamic(img: image::DynamicImage) -> RawFrame {
     }
 }
 
+/// Largest page decoded, and largest strip or tile read on the way: a 2³⁰-pixel
+/// plane of 32-bit samples (see `microscopy::native::BRIDGE_MAX_PIXELS`). The
+/// decoder's defaults (256 and 128 MiB) refuse a 16-bit channel of more than
+/// 134 Mpx, which a microscopy frame can well be.
+const MAX_PAGE_BYTES: usize = 4 << 30;
+
+fn page_limits() -> tiff::decoder::Limits {
+    let mut limits = tiff::decoder::Limits::default();
+    limits.decoding_buffer_size = MAX_PAGE_BYTES;
+    limits.intermediate_buffer_size = MAX_PAGE_BYTES;
+    limits
+}
+
 /// One channel per page, when every page is a single-sample image of the same
 /// size and type: what the microscopy import writes, one page or several.
 /// `None` for a layout this does not cover (colour pages), which `image` then
@@ -171,7 +184,7 @@ fn decode_grey_tiff(bytes: &[u8]) -> Result<Option<RawFrame>> {
     use tiff::decoder::{Decoder, DecodingResult};
 
     let err = |e: tiff::TiffError| AppError::Generic(format!("Failed to read TIFF: {e}"));
-    let mut dec = Decoder::new(Cursor::new(bytes)).map_err(err)?;
+    let mut dec = Decoder::new(Cursor::new(bytes)).map_err(err)?.with_limits(page_limits());
     let mut pages: Vec<DecodingResult> = Vec::new();
     let (mut width, mut height) = (0, 0);
     loop {

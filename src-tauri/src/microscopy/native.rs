@@ -527,10 +527,18 @@ mod tests {
         let db = DbState::new();
         db.set(conn);
         for (id, w, h) in ids {
+            let start = std::time::Instant::now();
             let (meta, bytes) = crate::frames::read_frame_bytes(&db, id).unwrap();
+            let read = start.elapsed();
             let frame = crate::pixels::raw::decode(&bytes).unwrap();
-            println!("frame {id} {:?}: {}×{}×{}", meta.frame.relative_path, frame.width, frame.height, frame.channels);
             assert_eq!((frame.width, frame.height), (w, h));
+            // What the gallery does with it.
+            let thumbnail = crate::pixels::picture::frame_picture(&db, id, &bytes, 256).unwrap();
+            println!(
+                "frame {id} {:?}: {}×{}×{}, read in {read:.1?}, thumbnail {}×{} after {:.1?}",
+                meta.frame.relative_path, frame.width, frame.height, frame.channels,
+                thumbnail.width(), thumbnail.height(), start.elapsed()
+            );
         }
     }
 }
