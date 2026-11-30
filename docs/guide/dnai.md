@@ -102,6 +102,26 @@ When a frame is right, mark it **reviewed**:
 [model training](assistance.md) uses only reviewed frames, and
 [exports](import-export.md) can be limited to them.
 
+## From a DNAi batch analysis
+
+DNAi's batch analysis can also write its results as a project, with no
+Python function: tick **Export to Didascalie** above **Run Segmentation**,
+choose the file's name and folder, and run. Open the `.dida` file it writes.
+
+- Each image is a sequence of one frame, with DNAi's fibers as masks on two
+  labels, one per analog (**CldU** and **IdU** unless you rename them).
+- **The images are not copied into the project.** It records the folder that
+  holds them and each image's path in it. Keep them there: if the folder
+  moves, Didascalie asks where it is when you open the project
+  (see [projects](projects.md)).
+- Microscopy files (CZI, ND2, DV...) are read from the original file the first
+  time a frame is shown, which takes a few seconds per file; the converted
+  plane is then kept in a cache.
+- An image DNAi assembled from two files, one per analog, is the exception:
+  a frame shows one file, so that image is stored in the project.
+
+Correct the masks as above.
+
 ## Credits
 
 DNAi is developed by Clément Playout and colleagues. If you use it, please cite:

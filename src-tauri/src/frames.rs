@@ -8,6 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use ts_rs::TS;
 
+use crate::microscopy::native::FrameSource;
 use crate::storage::DbState;
 use crate::types::project::ProjectConfig;
 use crate::utils::error::{AppError, Result};
@@ -65,6 +66,13 @@ fn read_frame_bytes_with(
             seek_preroll: f64,
             frame: RunFrame,
             ahead: Vec<RunFrame>,
+        },
+        /// A plane of a microscopy file, converted when read.
+        Microscopy {
+            path: std::path::PathBuf,
+            source: FrameSource,
+            width: u32,
+            height: u32,
         },
     }
 
@@ -147,6 +155,19 @@ fn read_frame_bytes_with(
                 frame: RunFrame { time, video_frame: video_frame.max(0) as usize },
                 ahead: following,
             }
+        } else if let Some(source) = FrameSource::load(conn, id)? {
+            // A microscopy file the frame refers to without holding its pixels.
+            let path = if Path::new(&source.source_path).is_absolute() {
+                PathBuf::from(&source.source_path)
+            } else {
+                in_input_folder(&source.source_path)?
+            };
+            Source::Microscopy {
+                path,
+                source,
+                width: width.max(0) as u32,
+                height: height.max(0) as u32,
+            }
         } else if let Some(ref rel) = relative_path {
             Source::File(in_input_folder(rel)?)
         } else {
@@ -176,6 +197,9 @@ fn read_frame_bytes_with(
                 )));
             }
             crate::video::read_run(&path, seek_margin, seek_preroll, frame, &ahead)?
+        }
+        Source::Microscopy { path, source, width, height } => {
+            crate::microscopy::native::read_referenced(&path, &source, width, height)?
         }
     };
 

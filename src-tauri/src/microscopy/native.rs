@@ -18,6 +18,7 @@ use super::{export, inspect, MicroscopySeries, SeriesPick};
 use crate::frames::{join_relative, resolve_image_folder};
 use crate::storage::{queries, DbState};
 use crate::utils::error::{AppError, Result};
+use crate::utils::hash::sha256_hex;
 
 /// Largest frame sent (2³⁰ pixels, 3 GB as RGB). A message holds one buffer of
 /// at most 4 GB, and the frame is held several times on the way.
@@ -250,6 +251,94 @@ fn cached_inspect(path: &Path) -> Result<Vec<MicroscopySeries>> {
     Ok(series)
 }
 
+// ── Referenced frames ────────────────────────────────────────────────────────
+
+/// Where planes read for referenced frames are kept between reads and runs:
+/// converting one starts `didascalie-bioformats`, which takes seconds.
+fn plane_cache_dir() -> PathBuf {
+    std::env::temp_dir().join("didascalie-referenced-planes")
+}
+
+/// The pixels of a frame that refers to a microscopy file without holding
+/// them (no `embedded_data`, a `frame_sources` row): its plane converted from
+/// `path`, as the multi-page TIFF an import would have embedded. Such frames
+/// are written by other programs (DNAi's export, for one), which leave the
+/// file where it is.
+///
+/// The plane is kept on disk, keyed by the file (path, size, modification
+/// time) and the plane, so the file is converted once. A plane that is not
+/// `width × height` is refused: the frame's masks were drawn at that size.
+pub fn read_referenced(path: &Path, source: &FrameSource, width: u32, height: u32) -> Result<Vec<u8>> {
+    let meta = fs::metadata(path).map_err(|e| {
+        AppError::Io(std::io::Error::new(e.kind(), format!("Failed to read image: {}", path.display())))
+    })?;
+    // The expected size is part of the key: a plane is cached only once it
+    // has been checked against it.
+    let key = format!(
+        "{}|{}|{:?}|{}|{}|{}|{:?}|{}|{width}x{height}",
+        path.display(),
+        meta.len(),
+        meta.modified().ok(),
+        source.series,
+        source.level,
+        source.t,
+        source.z,
+        source.channels
+    );
+    let cached = plane_cache_dir().join(format!("{}.tif", sha256_hex(key.as_bytes())));
+    if let Ok(bytes) = fs::read(&cached) {
+        return Ok(bytes);
+    }
+
+    // One conversion at a time: frames are asked for in parallel (thumbnails,
+    // tiles), and two runs for the same plane would both pay for it.
+    static CONVERTING: Mutex<()> = Mutex::new(());
+    let _guard = CONVERTING.lock();
+    if let Ok(bytes) = fs::read(&cached) {
+        return Ok(bytes);
+    }
+
+    let z = source.z.map_or_else(|| "max".to_string(), |z| z.to_string());
+    let pick = SeriesPick {
+        index: source.series,
+        level: source.level,
+        z: z.clone(),
+        t: source.t.to_string(),
+        c: source.channels.clone(),
+    };
+    let dir = TempDir::new()?;
+    let plane = export(path, &pick, dir.path())?
+        .into_iter()
+        .find(|p| p.t == source.t && p.z == source.z)
+        .ok_or_else(|| {
+            AppError::Other(format!(
+                "{} has no plane t={} z={z} in series {}",
+                path.display(),
+                source.t,
+                source.series
+            ))
+        })?;
+    if (plane.width, plane.height) != (width, height) {
+        return Err(AppError::Other(format!(
+            "{} gives a {}×{} plane (series {}) and the project expects {width}×{height}: \
+             the file does not match the frame its masks were drawn on",
+            path.display(),
+            plane.width,
+            plane.height,
+            source.series,
+        )));
+    }
+    let bytes = fs::read(&plane.path)?;
+    // Written under another name, then renamed: a reader never sees half a file.
+    if fs::create_dir_all(plane_cache_dir()).is_ok() {
+        let partial = cached.with_extension(format!("{}.part", std::process::id()));
+        if fs::write(&partial, &bytes).is_ok() && fs::rename(&partial, &cached).is_err() {
+            let _ = fs::remove_file(&partial);
+        }
+    }
+    Ok(bytes)
+}
+
 /// `mask` (`from_w × from_h`) resampled to `to_w × to_h` by nearest pixel, so
 /// that instance ids survive.
 pub fn resample_mask(mask: &[u8], from_w: u32, from_h: u32, to_w: u32, to_h: u32) -> Vec<u8> {
@@ -368,5 +457,80 @@ mod tests {
             }
         );
         assert!(FrameSource::load(&conn, 8).unwrap().is_none());
+    }
+
+    /// A frame that refers to a microscopy file, with no pixels of its own, is
+    /// converted when read, then served from the cache; a frame of another
+    /// size is refused. Needs the reader and a file:
+    /// `DIDASCALIE_TEST_MICROSCOPY=<file> cargo test --lib referenced -- --ignored`.
+    #[test]
+    #[ignore]
+    fn a_referenced_microscopy_frame_is_read_from_its_file() {
+        let file = PathBuf::from(std::env::var("DIDASCALIE_TEST_MICROSCOPY").expect("DIDASCALIE_TEST_MICROSCOPY"));
+        let series = &inspect(&file).unwrap().series[0];
+        let (w, h) = (series.width, series.height);
+        let folder = file.parent().unwrap().to_string_lossy().to_string();
+        let name = file.file_name().unwrap().to_string_lossy().to_string();
+
+        let conn = queries::create_database(Path::new(":memory:")).unwrap();
+        conn.execute(
+            "INSERT OR REPLACE INTO project (id, config) VALUES (1, json_object('input_folder', ?1))",
+            params![folder],
+        )
+        .unwrap();
+        conn.execute_batch("INSERT INTO sequences (id, name) VALUES (1, 's')").unwrap();
+        for (id, (fw, fh)) in [(1, (w, h)), (2, (w + 1, h))] {
+            conn.execute(
+                "INSERT INTO frames (id, sequence_id, frame_index, relative_path, width, height)
+                 VALUES (?1, 1, ?1, ?2, ?3, ?4)",
+                params![id, format!("{name}#s0/t0/z0"), fw, fh],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO frame_sources (frame_id, source_path, series, level, t, z, channels)
+                 VALUES (?1, ?2, 0, 0, 0, 0, '[0]')",
+                params![id, name],
+            )
+            .unwrap();
+        }
+        let db = DbState::new();
+        db.set(conn);
+
+        let (meta, bytes) = crate::frames::read_frame_bytes(&db, 1).unwrap();
+        assert!(!meta.frame.is_embedded);
+        let frame = crate::pixels::raw::decode(&bytes).unwrap();
+        assert_eq!((frame.width, frame.height, frame.channels), (w, h, 1));
+        let (_, again) = crate::frames::read_frame_bytes(&db, 1).unwrap();
+        assert_eq!(again, bytes, "the second read is the cached plane");
+
+        let refused = crate::frames::read_frame_bytes(&db, 2).err().expect("a frame of another size");
+        assert!(refused.to_string().contains("does not match"), "{refused}");
+    }
+
+    /// Every frame of a project written by another program (pydidascalie's
+    /// `add_frame_reference`, DNAi's export) decodes at its stored size once
+    /// the project is opened and upgraded:
+    /// `DIDASCALIE_TEST_DIDA=<project> cargo test --lib written_elsewhere -- --ignored`.
+    #[test]
+    #[ignore]
+    fn a_project_written_elsewhere_reads_every_frame() {
+        let file = std::env::var("DIDASCALIE_TEST_DIDA").expect("DIDASCALIE_TEST_DIDA");
+        let conn = queries::open_database(Path::new(&file)).unwrap();
+        let ids: Vec<(i64, u32, u32)> = conn
+            .prepare("SELECT id, width, height FROM frames ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert!(!ids.is_empty());
+        let db = DbState::new();
+        db.set(conn);
+        for (id, w, h) in ids {
+            let (meta, bytes) = crate::frames::read_frame_bytes(&db, id).unwrap();
+            let frame = crate::pixels::raw::decode(&bytes).unwrap();
+            println!("frame {id} {:?}: {}×{}×{}", meta.frame.relative_path, frame.width, frame.height, frame.channels);
+            assert_eq!((frame.width, frame.height), (w, h));
+        }
     }
 }

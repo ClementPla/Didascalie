@@ -35,13 +35,16 @@ pub struct ImageFolderStatus {
 }
 
 /// A file the project reads from its image folder, to check that a folder is
-/// the right one.
+/// the right one. A frame referring to a microscopy file is named after its
+/// plane (`run/plate.czi#s0/t0/z0`): the file is its source's path.
 fn sample_image_path(conn: &rusqlite::Connection) -> Result<Option<String>> {
     let mut stmt = conn.prepare(
         "SELECT relative_path FROM videos
          UNION ALL
-         SELECT relative_path FROM frames
-          WHERE embedded_data IS NULL AND video_id IS NULL AND relative_path IS NOT NULL
+         SELECT COALESCE(s.source_path, f.relative_path) FROM frames f
+           LEFT JOIN frame_sources s ON s.frame_id = f.id
+          WHERE f.embedded_data IS NULL AND f.video_id IS NULL
+            AND COALESCE(s.source_path, f.relative_path) IS NOT NULL
          LIMIT 1",
     )?;
     let mut rows = stmt.query([])?;
@@ -234,6 +237,24 @@ mod tests {
         assert!(!json.contains("input_folder_alternates"));
         let back: ProjectConfig = serde_json::from_str(&json).unwrap();
         assert!(back.input_folder_alternates.is_empty());
+    }
+
+    #[test]
+    fn a_folder_is_checked_against_the_file_a_microscopy_frame_refers_to() {
+        let conn = queries::create_database(Path::new(":memory:")).unwrap();
+        conn.execute_batch(
+            "INSERT INTO sequences (id, name) VALUES (1, 's');
+             INSERT INTO frames (id, sequence_id, frame_index, relative_path, width, height)
+             VALUES (1, 1, 0, 'run/plate.czi#s0/t0/z0', 4, 4);
+             INSERT INTO frame_sources (frame_id, source_path, series, level, t, z, channels)
+             VALUES (1, 'run/plate.czi', 0, 0, 0, 0, '[0,1]');",
+        )
+        .unwrap();
+        assert_eq!(sample_image_path(&conn).unwrap().as_deref(), Some("run/plate.czi"));
+
+        // Embedded frames, microscopy or not, say nothing about the folder.
+        conn.execute("UPDATE frames SET embedded_data = x'00'", []).unwrap();
+        assert_eq!(sample_image_path(&conn).unwrap(), None);
     }
 
     #[cfg(not(windows))]
